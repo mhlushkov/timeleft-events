@@ -19,7 +19,7 @@ import { useIsOnline } from '@/lib/network';
 
 import { EventCard } from '../components/EventCard';
 import { CityButton } from '../components/CityButton';
-import { CityPicker, type CityOption } from '../components/CityPicker';
+import { CityPicker } from '../components/CityPicker';
 import { ErrorState } from '../components/ErrorState';
 import { FilterSheet } from '../components/FilterSheet';
 import { FilterSortRow } from '../components/FilterSortRow';
@@ -33,11 +33,14 @@ import { useEvents } from '../hooks/useEvents';
 import { useNow } from '../hooks/useNow';
 import {
   applyQuery,
+  cityOptions,
   countActiveFilters,
   countByStatus,
   formatResultLine,
   getStatus,
+  sameStatuses,
   sortEvents,
+  typeOptions,
   type FilterQuery,
 } from '../logic';
 import { DEFAULT_QUERY, type DiningEvent, type EventStatus, type SortKey } from '../types';
@@ -102,7 +105,7 @@ export default function EventsScreen() {
     () => (data ? cityOptions(applyQuery(data, { ...deferredQuery, cityIds: [] }, now), data) : []),
     [data, deferredQuery, now],
   );
-  const types = useMemo(() => (data ? typeOptions(data) : []), [data]);
+  const types = useMemo(() => (data ? typeOptions(data, TYPE_ORDER) : []), [data]);
   const selectedCityNames = useMemo(
     () => cities.filter((city) => query.cityIds.includes(city.id)).map((city) => city.name),
     [cities, query.cityIds],
@@ -285,33 +288,8 @@ export default function EventsScreen() {
 
 const NO_FILTER: Omit<FilterQuery, 'statuses' | 'sort'> = { search: '', cityIds: [], types: [], onlyAvailable: false };
 
-/**
- * Every city in the data (so none disappears while filtering), alphabetical with accents respected
- * (Kraków, São Paulo, Zürich), each with its count in `matching`.
- */
-function cityOptions(matching: readonly DiningEvent[], all: readonly DiningEvent[]): CityOption[] {
-  const byId = new Map<number, CityOption>();
-  for (const e of all) {
-    if (!byId.has(e.city.id)) byId.set(e.city.id, { id: e.city.id, name: e.city.name, country: e.city.country, count: 0 });
-  }
-  for (const e of matching) {
-    const city = byId.get(e.city.id);
-    if (city) city.count += 1;
-  }
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
+// Filter sheet type order: the known types in design order (dinner, drink, run, brunch), then the rest.
 const TYPE_ORDER = Object.keys(TYPE_META);
-
-/** Types present in the data: known ones in design order (dinner, drink, run, brunch), then the rest. */
-function typeOptions(events: readonly DiningEvent[]): string[] {
-  const rank = (t: string) => (TYPE_ORDER.includes(t) ? TYPE_ORDER.indexOf(t) : TYPE_ORDER.length);
-  return [...new Set(events.map((e) => e.type))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-}
-
-function sameStatuses(a: readonly EventStatus[], b: readonly EventStatus[]): boolean {
-  return a.length === b.length && a.every((s) => b.includes(s));
-}
 
 interface NoMatchesProps {
   search: string;

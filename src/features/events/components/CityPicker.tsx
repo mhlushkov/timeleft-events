@@ -6,13 +6,7 @@ import { Icon } from '@/components/Icon';
 import { useThemeColors } from '@/components/Themed';
 import { Layout, Radius, Space, Type } from '@/constants/Colors';
 
-export interface CityOption {
-  id: number;
-  name: string;
-  country: string;
-  /** Events in this city with the current search and filters (city aside). */
-  count: number;
-}
+import type { CityOption } from '../logic';
 
 interface CityPickerProps {
   visible: boolean;
