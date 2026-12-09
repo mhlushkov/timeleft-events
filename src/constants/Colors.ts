@@ -10,6 +10,7 @@ export default {
     border: '#e3e5e8',
     track: '#dfe2e6',
     tint: tintColorLight,
+    onTint: '#fff',
     danger: '#c62828',
   },
   dark: {
@@ -20,6 +21,7 @@ export default {
     border: '#2a2d31',
     track: '#33373c',
     tint: tintColorDark,
+    onTint: '#000',
     danger: '#ef6b6b',
   },
 };

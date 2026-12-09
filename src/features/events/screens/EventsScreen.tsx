@@ -50,7 +50,7 @@ export default function EventsScreen() {
           accessibilityLabel="Retry loading events"
           onPress={() => refetch()}
           style={({ pressed }) => [styles.button, { backgroundColor: colors.tint, opacity: pressed ? 0.7 : 1 }]}>
-          <Text style={styles.buttonText}>Retry</Text>
+          <Text style={[styles.buttonText, { color: colors.onTint }]}>Retry</Text>
         </Pressable>
       </View>
     );
@@ -109,7 +109,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: {
-    color: '#fff',
     fontWeight: '600',
     fontSize: 16,
   },
