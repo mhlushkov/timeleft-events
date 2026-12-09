@@ -24,8 +24,25 @@ export class EventsPayloadError extends Error {
 export async function fetchEvents(signal?: AbortSignal): Promise<DiningEvent[]> {
   const response = await fetch(EVENTS_URL, { signal });
   if (!response.ok) throw new EventsRequestError(response.status);
+  return parsePayload(await readJson(response));
+}
+
+/**
+ * Only a body that is not JSON is a payload error. Anything else while reading
+ * (connection drop, abort) is a transport failure and must stay retryable.
+ */
+async function readJson(response: Response): Promise<unknown> {
   try {
-    return parseEvents(await response.json()).events;
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new EventsPayloadError(error);
+    throw error;
+  }
+}
+
+function parsePayload(body: unknown): DiningEvent[] {
+  try {
+    return parseEvents(body).events;
   } catch (error) {
     throw new EventsPayloadError(error);
   }
