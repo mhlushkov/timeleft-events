@@ -67,6 +67,7 @@ export default function EventsScreen() {
       onRefresh={onRefresh}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.listContent}
+      ListEmptyComponentStyle={styles.fill}
       ListHeaderComponent={
         isError ? (
           <Text accessibilityRole="alert" style={[styles.banner, { color: colors.danger }]}>
@@ -118,6 +119,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   listContent: {
+    flexGrow: 1,
     paddingVertical: 8,
+  },
+  fill: {
+    flex: 1,
   },
 });
