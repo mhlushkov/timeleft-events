@@ -58,8 +58,8 @@ export default function EventsScreen() {
     );
   }
 
-  // The iOS header is translucent. "automatic" lets iOS inset both the content and the refresh
-  // spinner below it; manual padding would leave the spinner hidden behind the header.
+  // On iOS 26 the native navigation bar is see-through glass and content extends under it (even without
+  // headerTransparent). "automatic" lets iOS inset both the content and the refresh spinner below it.
   return (
     <FlashList
       data={data}
