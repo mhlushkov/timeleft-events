@@ -1,4 +1,5 @@
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
+import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
@@ -9,7 +10,8 @@ import { EventCard } from '../components/EventCard';
 import { useEvents } from '../hooks/useEvents';
 import type { DiningEvent } from '../types';
 
-const renderItem: ListRenderItem<DiningEvent> = ({ item }) => <EventCard event={item} />;
+const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id } });
+const renderItem: ListRenderItem<DiningEvent> = ({ item }) => <EventCard event={item} onPress={openEvent} />;
 const keyExtractor = (item: DiningEvent) => item.id;
 
 export default function EventsScreen() {

@@ -1,12 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 
 import { fetchEvents } from '../api/fetchEvents';
 
 export const eventsQueryKey = ['events'] as const;
 
+/** Shared by the list and the detail: there is no single-event endpoint, so both read this one cache entry. */
+export const eventsQueryOptions = queryOptions({
+  queryKey: eventsQueryKey,
+  queryFn: ({ signal }) => fetchEvents(signal),
+});
+
 export function useEvents() {
-  return useQuery({
-    queryKey: eventsQueryKey,
-    queryFn: ({ signal }) => fetchEvents(signal),
-  });
+  return useQuery(eventsQueryOptions);
 }

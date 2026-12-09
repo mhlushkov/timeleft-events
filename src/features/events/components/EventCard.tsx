@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text, useThemeColors } from '@/components/Themed';
 
@@ -7,19 +7,26 @@ import type { DiningEvent } from '../types';
 
 interface EventCardProps {
   event: DiningEvent;
+  /** Keep it stable (module-level or memoised) so memoised rows do not re-render. */
+  onPress: (id: string) => void;
 }
 
-export const EventCard = memo(function EventCard({ event }: EventCardProps) {
+export const EventCard = memo(function EventCard({ event, onPress }: EventCardProps) {
   const colors = useThemeColors();
   const when = formatStartsAt(event.startsAt, event.city.timeZone);
   const where = `${event.zone.name} · ${event.city.name}`;
   const capacity = describeCapacity(event);
 
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole="button"
       accessibilityLabel={`${capitalize(event.type)}, ${when}, ${where}, ${capacity.label}`}
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      accessibilityHint="Opens the event details"
+      onPress={() => onPress(event.id)}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
+      ]}>
       <View style={styles.header}>
         <Text style={styles.type}>{capitalize(event.type)}</Text>
         {event.cancelled && <Text style={[styles.cancelled, { color: colors.danger }]}>Cancelled</Text>}
@@ -32,7 +39,7 @@ export const EventCard = memo(function EventCard({ event }: EventCardProps) {
         </View>
       )}
       <Text style={[styles.meta, { color: colors.mutedText }]}>{capacity.label}</Text>
-    </View>
+    </Pressable>
   );
 });
 
