@@ -44,7 +44,6 @@ describe('parseEvents', () => {
     ['missing city', { zone: { id: 10, name: 'Malasaña', city: null } }],
     ['blank id', { id: '  ' }],
     ['negative capacity', { capacity: -1 }],
-    ['non-numeric booked', { booked: 'ten' }],
   ])('drops a record with %s', (_case, overrides) => {
     expect(parseEvents([raw(overrides)])).toEqual({ events: [], dropped: 1 });
   });
@@ -84,6 +83,9 @@ describe('parseEvents', () => {
     ['zero capacity', { booked: 0, capacity: 0 }, 0],
     ['unknown bookings', { booked: null }, null],
     ['missing bookings', { booked: undefined }, null],
+    ['negative bookings', { booked: -1 }, null],
+    ['string bookings', { booked: '4' }, null],
+    ['fractional bookings', { booked: 2.5 }, null],
   ])('handles %s', (_case, overrides, expectedBooked) => {
     expect(parseEvents([raw(overrides)]).events[0]?.booked).toBe(expectedBooked);
   });

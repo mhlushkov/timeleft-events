@@ -21,7 +21,8 @@ export const rawEventSchema = z.object({
       }),
     }),
   }),
-  booked: z.number().int().nonnegative().nullish(),
+  // Anything unusable (negative, string, float) becomes null: availability unknown, event kept.
+  booked: z.number().int().nonnegative().nullish().catch(null),
   capacity: z.number().int().nonnegative(),
   status: z.string().nullish(),
 });
