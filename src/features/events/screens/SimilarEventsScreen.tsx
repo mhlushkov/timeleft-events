@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useImpressionTracking, useTrackOnce, type ListItemTracking } from '@/analytics/react';
 import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { Layout, Space, Type } from '@/constants/Colors';
@@ -22,11 +23,14 @@ interface Row {
   status: EventStatus;
 }
 
-const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id } });
-const renderItem: ListRenderItem<Row> = ({ item }) => (
-  <EventCard event={item.event} status={item.status} onPress={openEvent} />
+// Own element id: the same card here is a different placement from the main list.
+const CARD_TRACKING: ListItemTracking = { impressionName: 'TML_event_card_impression', elementId: 'similar_event_card' };
+const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id, source: 'similar' } });
+const renderItem: ListRenderItem<Row> = ({ item, index }) => (
+  <EventCard event={item.event} status={item.status} onPress={openEvent} tracking={CARD_TRACKING} position={index} />
 );
 const keyExtractor = (item: Row) => item.event.id;
+const rowEventId = (item: Row) => item.event.id;
 const Separator = () => <View style={styles.separator} />;
 
 /**
@@ -41,6 +45,7 @@ export default function SimilarEventsScreen() {
   const type = params.type ?? '';
   const cityId = Number(params.cityId);
   const { data, error, isPending, isError, refetch } = useEvents();
+  const impressions = useImpressionTracking(CARD_TRACKING, rowEventId);
 
   const typeKey = toTypeKey(type);
   const meta = TYPE_META[typeKey];
@@ -54,6 +59,18 @@ export default function SimilarEventsScreen() {
       status: getStatus(event, now),
     }));
   }, [data, type, cityId, params.exclude, now]);
+
+  // Related to the full event that led here (null when opened as a plain link).
+  useTrackOnce(
+    data
+      ? {
+          name: 'TML_similar_list_view',
+          elementId: 'similar_list',
+          relatedEventId: params.exclude ?? null,
+          props: { resultCount: rows.length },
+        }
+      : null,
+  );
 
   const title = cityName ? `${meta.plural} in ${cityName}` : meta.plural;
   const screenOptions = <Stack.Screen options={{ title }} />;
@@ -81,7 +98,12 @@ export default function SimilarEventsScreen() {
               ? 'Something went wrong on our side. Please try again later.'
               : 'Check your connection and try again.'
           }
-          action={{ label: 'Retry', accessibilityLabel: 'Retry loading events', onPress: () => refetch() }}
+          action={{
+            label: 'Retry',
+            accessibilityLabel: 'Retry loading events',
+            onPress: () => refetch(),
+            analytics: { name: 'TML_retry_click', elementId: 'error_retry', relatedEventId: null, props: { screen: 'similar' } },
+          }}
         />
       </View>
     );
@@ -97,6 +119,7 @@ export default function SimilarEventsScreen() {
         data={rows}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        {...impressions}
         ItemSeparatorComponent={Separator}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: c.background }}

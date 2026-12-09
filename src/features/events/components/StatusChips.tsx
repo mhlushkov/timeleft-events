@@ -1,6 +1,7 @@
 import { memo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { TrackedPressable } from '@/analytics/react';
 import { Icon } from '@/components/Icon';
 import { useThemeColors } from '@/components/Themed';
 import { Layout, Space, Type } from '@/constants/Colors';
@@ -32,10 +33,11 @@ export const StatusChips = memo(function StatusChips({ selected, counts, onSelec
       keyboardShouldPersistTaps="handled"
       style={styles.scroll}
       contentContainerStyle={styles.row}>
-      <Chip label="All" count={counts.total} selected={selected.length === 0} onPress={onSelectAll} />
+      <Chip status="all" label="All" count={counts.total} selected={selected.length === 0} onPress={onSelectAll} />
       {EVENT_STATUSES.map((status) => (
         <Chip
           key={status}
+          status={status}
           label={LABELS[status]}
           count={counts[status]}
           selected={selected.includes(status)}
@@ -48,6 +50,7 @@ export const StatusChips = memo(function StatusChips({ selected, counts, onSelec
 });
 
 interface ChipProps {
+  status: EventStatus | 'all';
   label: string;
   count: number;
   selected: boolean;
@@ -55,10 +58,17 @@ interface ChipProps {
   onPress: () => void;
 }
 
-function Chip({ label, count, selected, live = false, onPress }: ChipProps) {
+function Chip({ status, label, count, selected, live = false, onPress }: ChipProps) {
   const c = useThemeColors();
   return (
-    <Pressable
+    <TrackedPressable
+      // `selected` is the state after the tap: "All" always ends up selected, a status chip toggles.
+      analytics={{
+        name: 'TML_status_chip_click',
+        elementId: 'status_chip',
+        relatedEventId: null,
+        props: { status, selected: status === 'all' || !selected },
+      }}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${count} ${count === 1 ? 'event' : 'events'}`}
       accessibilityState={{ selected }}
@@ -79,7 +89,7 @@ function Chip({ label, count, selected, live = false, onPress }: ChipProps) {
       <Text style={[Type.chip, Type.tabular, styles.count, { color: selected ? c.onSelectedMuted : c.textMuted }]}>
         {count}
       </Text>
-    </Pressable>
+    </TrackedPressable>
   );
 }
 

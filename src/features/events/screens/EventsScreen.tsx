@@ -1,9 +1,16 @@
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  TrackedPressable,
+  useImpressionTracking,
+  useTrack,
+  useTrackOnce,
+  type ListItemTracking,
+} from '@/analytics/react';
 import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { Layout, Radius, Space, Type } from '@/constants/Colors';
@@ -41,11 +48,14 @@ interface Row {
 }
 
 // Module-level so it stays stable and memoised cards do not re-render.
-const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id } });
-const renderItem: ListRenderItem<Row> = ({ item }) => (
-  <EventCard event={item.event} status={item.status} onPress={openEvent} />
+const CARD_TRACKING: ListItemTracking = { impressionName: 'TML_event_card_impression', elementId: 'event_card' };
+// `source` tells the detail view event how it was opened (no param = a link).
+const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id, source: 'list' } });
+const renderItem: ListRenderItem<Row> = ({ item, index }) => (
+  <EventCard event={item.event} status={item.status} onPress={openEvent} tracking={CARD_TRACKING} position={index} />
 );
 const keyExtractor = (item: Row) => item.event.id;
+const rowEventId = (item: Row) => item.event.id;
 const getItemType = (item: Row) => item.status;
 const Separator = () => <View style={styles.separator} />;
 
@@ -55,6 +65,8 @@ export default function EventsScreen() {
   const insets = useSafeAreaInsets();
   const now = useNow();
   const isOnline = useIsOnline();
+  const track = useTrack();
+  const impressions = useImpressionTracking(CARD_TRACKING, rowEventId);
   const { data, dataUpdatedAt, error, isPending, isError, isFetching, refetch } = useEvents();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -108,10 +120,25 @@ export default function EventsScreen() {
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   const onApplySheet = useCallback(
     (draft: SheetQuery) => {
+      // The apply button tracks the filters; a sort change is its own event.
+      if (draft.sort !== query.sort) {
+        track({ name: 'TML_sort_change', elementId: 'filter_sheet_apply', relatedEventId: null, props: { sort: draft.sort } });
+      }
       applySheet(draft);
       setSheetOpen(false);
     },
-    [applySheet],
+    [applySheet, query.sort, track],
+  );
+  // Length only: the search text itself may contain personal data.
+  const onSearchSubmit = useCallback(
+    () =>
+      track({
+        name: 'TML_search_submit',
+        elementId: 'search_field',
+        relatedEventId: null,
+        props: { queryLength: query.search.trim().length, resultCount: rows.length },
+      }),
+    [query.search, rows.length, track],
   );
   const openCityPicker = useCallback(() => setCityPickerOpen(true), []);
   const closeCityPicker = useCallback(() => setCityPickerOpen(false), []);
@@ -125,13 +152,21 @@ export default function EventsScreen() {
 
   // Only a user pull shows the spinner; background refetches stay silent.
   const onRefresh = useCallback(async () => {
+    track({ name: 'TML_event_list_refresh', elementId: 'event_list', relatedEventId: null });
     setIsPullRefreshing(true);
     try {
       await refetch();
     } finally {
       setIsPullRefreshing(false);
     }
-  }, [refetch]);
+  }, [refetch, track]);
+
+  // Once per visit, when the first events are in.
+  useTrackOnce(
+    data
+      ? { name: 'TML_event_list_view', elementId: 'event_list', relatedEventId: null, props: { resultCount: rows.length } }
+      : null,
+  );
 
   if (isPending) return <ListSkeleton />;
 
@@ -148,7 +183,12 @@ export default function EventsScreen() {
               ? 'Something went wrong on our side. Please try again later.'
               : 'Check your connection and try again.'
           }
-          action={{ label: 'Retry', accessibilityLabel: 'Retry loading events', onPress: () => refetch() }}
+          action={{
+            label: 'Retry',
+            accessibilityLabel: 'Retry loading events',
+            onPress: () => refetch(),
+            analytics: { name: 'TML_retry_click', elementId: 'error_retry', relatedEventId: null, props: { screen: 'list' } },
+          }}
         />
       </View>
     );
@@ -170,6 +210,7 @@ export default function EventsScreen() {
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         getItemType={getItemType}
+        {...impressions}
         ItemSeparatorComponent={Separator}
         refreshing={isPullRefreshing}
         onRefresh={onRefresh}
@@ -183,7 +224,7 @@ export default function EventsScreen() {
           hasEvents ? (
             <View>
               <CityButton cityNames={selectedCityNames} onPress={openCityPicker} />
-              <SearchField value={query.search} onChangeText={setSearch} onClear={clearSearch} />
+              <SearchField value={query.search} onChangeText={setSearch} onClear={clearSearch} onSubmit={onSearchSubmit} />
               <StatusChips
                 selected={query.statuses}
                 counts={counts}
@@ -222,6 +263,7 @@ export default function EventsScreen() {
         visible={sheetOpen}
         value={query}
         cityNames={selectedCityNames}
+        cityIds={query.cityIds}
         types={types}
         countFor={countFor}
         onApply={onApplySheet}
@@ -319,14 +361,15 @@ function RefreshFailedBanner({ onRetry }: { onRetry: () => void }) {
     <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: c.warnSoft }]}>
       <Icon name="arrow.clockwise" fallback="↻" size={16} color={c.warnText} />
       <Text style={[Type.footnote, styles.fill, { color: c.warnText }]}>Couldn’t update events</Text>
-      <Pressable
+      <TrackedPressable
+        analytics={{ name: 'TML_retry_click', elementId: 'refresh_failed_retry', relatedEventId: null, props: { screen: 'list' } }}
         accessibilityRole="button"
         accessibilityLabel="Retry updating events"
         hitSlop={Layout.hitSlop}
         onPress={onRetry}
         style={styles.bannerButton}>
         <Text style={[Type.footnote, styles.bannerButtonText, { color: c.warnText }]}>Retry</Text>
-      </Pressable>
+      </TrackedPressable>
     </View>
   );
 }

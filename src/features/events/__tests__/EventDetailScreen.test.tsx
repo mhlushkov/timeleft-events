@@ -10,6 +10,10 @@ import IndexRoute from '@/app/index';
 import { mockFetchResponse } from '@/test-utils/render';
 
 import { Colors } from '@/constants/Colors';
+import { analytics } from '@/lib/analytics';
+
+/** What the app's analytics client has queued: [name, elementId, relatedEventId, props]. */
+const tracked = () => analytics.pending().map((e) => [e.name, e.elementId, e.relatedEventId, e.props]);
 
 /** 2026-12-09T12:00:00Z: evt_1 is upcoming, evt_2 is live (started 1h ago). */
 const NOW = Date.UTC(2026, 11, 9, 12, 0);
@@ -113,7 +117,9 @@ const routes = { _layout: RootLayout, index: IndexRoute, 'event/[id]': EventRout
 
 const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 
-beforeEach(() => {
+beforeEach(async () => {
+  // The app client is a module singleton: start each test with an empty queue.
+  await analytics.flush();
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(mockFetchResponse(payload));
   globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -146,6 +152,10 @@ describe('EventDetailScreen', () => {
     expect(screen.getByText('2 spots left')).toBeOnTheScreen();
     expect(screen.getByLabelText('4 of 6 seats booked')).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The list anchored underneath tracks its own view and impressions; the detail counts as a link.
+    expect(tracked().filter(([name]) => name === 'TML_event_detail_view')).toEqual([
+      ['TML_event_detail_view', 'event_detail', 'evt_1', { source: 'deep_link' }],
+    ]);
   });
 
   it('opens from a card tap, reusing the cached list', async () => {
@@ -160,6 +170,13 @@ describe('EventDetailScreen', () => {
     expect(screen.getByText('20 seats')).toBeOnTheScreen();
     expect(screen.getByText('Availability unknown · 20 seats')).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Live comes first in the list: position 0.
+    expect(tracked()).toEqual(
+      expect.arrayContaining([
+        ['TML_event_card_click', 'event_card', 'evt_2', { position: 0 }],
+        ['TML_event_detail_view', 'event_detail', 'evt_2', { source: 'list' }],
+      ]),
+    );
   });
 
   it('opens a stale cache at once and refreshes it in the background (same 60s rule as the list)', async () => {
@@ -221,6 +238,7 @@ describe('EventDetailScreen', () => {
       await userEvent.press(button);
 
       expect(share).toHaveBeenCalledTimes(1);
+      expect(tracked()).toContainEqual(['TML_event_share_click', 'share_button', 'evt_1', {}]);
       const [content] = share.mock.calls[0]!;
       expect(Linking.createURL).toHaveBeenCalledWith('event/evt_1');
       expect(content).toMatchObject({ title: 'Dinner in Paris' });
@@ -273,6 +291,12 @@ describe('EventDetailScreen', () => {
       // evt_6 and evt_7; evt_8 is full too. 10:00 UTC = 11:00 in Madrid.
       expect(screen.getByText('2 other brunches in Madrid')).toBeOnTheScreen();
       expect(screen.getByText('Next: Wed 16 Dec at 11:00')).toBeOnTheScreen();
+      expect(tracked()).toContainEqual([
+        'TML_full_event_suggestion_impression',
+        'full_event_suggestion',
+        'evt_4',
+        { similarCount: 2 },
+      ]);
 
       await userEvent.press(screen.getByRole('button', { name: /^This one is full\./ }));
 
@@ -283,6 +307,13 @@ describe('EventDetailScreen', () => {
         'Brunch, Wed 16 Dec at 11:00, La Latina, Madrid, Availability unknown · 10 seats',
         'Brunch, Sun 20 Dec at 11:00, Chamberí, Madrid, 6 spots left',
       ]);
+      // Seen → tapped → landed: the funnel, all tied to the full event.
+      const funnel = tracked().filter(([name]) => /^TML_(full_event_suggestion|similar_list)_/.test(String(name)));
+      expect(funnel).toEqual([
+        ['TML_full_event_suggestion_impression', 'full_event_suggestion', 'evt_4', { similarCount: 2 }],
+        ['TML_full_event_suggestion_click', 'full_event_suggestion', 'evt_4', { similarCount: 2 }],
+        ['TML_similar_list_view', 'similar_list', 'evt_4', { resultCount: 2 }],
+      ]);
     });
 
     it('a card in the list opens that event', async () => {
@@ -292,6 +323,12 @@ describe('EventDetailScreen', () => {
 
       expect(screen).toHavePathname('/event/evt_6');
       expect(await screen.findByText('Sunday, 20 December')).toBeOnTheScreen();
+      expect(tracked()).toEqual(
+        expect.arrayContaining([
+          ['TML_event_card_click', 'similar_event_card', 'evt_6', { position: 1 }],
+          ['TML_event_detail_view', 'event_detail', 'evt_6', { source: 'similar' }],
+        ]),
+      );
     });
 
     it('a full event with no alternatives just offers share', async () => {

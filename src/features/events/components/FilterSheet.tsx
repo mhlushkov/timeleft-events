@@ -3,6 +3,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { TrackedPressable } from '@/analytics/react';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { buttonStyles, Layout, Radius, segmentShadow, Space, Type } from '@/constants/Colors';
 
@@ -17,6 +18,8 @@ interface FilterSheetProps {
   value: SheetQuery;
   /** Names of the cities chosen with the city button, for the "Show N events in Paris" label. */
   cityNames: readonly string[];
+  /** The same cities by id, sent with the apply event. */
+  cityIds: readonly number[];
   types: readonly string[];
   /** How many events the list would show with this draft (search and status chips included). */
   countFor: (draft: SheetQuery) => number;
@@ -54,7 +57,7 @@ export function FilterSheet({ visible, onClose, ...props }: FilterSheetProps) {
   );
 }
 
-function SheetBody({ value, cityNames, types, countFor, onApply, onClose }: Omit<FilterSheetProps, 'visible'>) {
+function SheetBody({ value, cityNames, cityIds, types, countFor, onApply, onClose }: Omit<FilterSheetProps, 'visible'>) {
   const c = useThemeColors();
   const typeColors = useTypeColors();
   const insets = useSafeAreaInsets();
@@ -156,13 +159,19 @@ function SheetBody({ value, cityNames, types, countFor, onApply, onClose }: Omit
       </ScrollView>
 
       <View style={[styles.footer, { borderTopColor: c.border, paddingBottom: insets.bottom + Space.sm }]}>
-        <Pressable
+        <TrackedPressable
+          analytics={{
+            name: 'TML_filter_apply',
+            elementId: 'filter_sheet_apply',
+            relatedEventId: null,
+            props: { cityIds, types: draft.types, onlyAvailable: draft.onlyAvailable, resultCount: count },
+          }}
           accessibilityRole="button"
           accessibilityLabel={showLabel}
           onPress={() => onApply(draft)}
           style={({ pressed }) => [buttonStyles.primary, { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }]}>
           <Text style={[Type.headline, { color: c.onAccent }]}>{showLabel}</Text>
-        </Pressable>
+        </TrackedPressable>
       </View>
     </View>
   );

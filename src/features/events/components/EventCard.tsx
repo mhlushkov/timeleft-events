@@ -1,6 +1,7 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { TrackedPressable, type ListItemTracking } from '@/analytics/react';
 import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { Layout, Radius, Space, Type } from '@/constants/Colors';
@@ -18,6 +19,13 @@ interface EventCardProps {
   status: EventStatus;
   /** Keep it stable (module-level or memoised) so memoised rows do not re-render. */
   onPress: (id: string) => void;
+  /**
+   * Required: a list card is always measured. The card tracks its click with this element id; the list
+   * passes the same module-level object to `useImpressionTracking` for the impression.
+   */
+  tracking: ListItemTracking;
+  /** Row index in the list, sent with the click. */
+  position: number;
 }
 
 const STATUS_WORD: Record<EventStatus, string | null> = {
@@ -28,7 +36,7 @@ const STATUS_WORD: Record<EventStatus, string | null> = {
 };
 
 /** Fixed-height list row (docs/design.md §3). No shadow, no animation. Tap → detail. */
-export const EventCard = memo(function EventCard({ event, status, onPress }: EventCardProps) {
+export const EventCard = memo(function EventCard({ event, status, onPress, tracking, position }: EventCardProps) {
   const c = useThemeColors();
   const typeKey = toTypeKey(event.type);
   const typeColor = useTypeColors()[typeKey];
@@ -54,7 +62,13 @@ export const EventCard = memo(function EventCard({ event, status, onPress }: Eve
     .join(', ');
 
   return (
-    <Pressable
+    <TrackedPressable
+      analytics={{
+        name: 'TML_event_card_click',
+        elementId: tracking.elementId,
+        relatedEventId: event.id,
+        props: { position },
+      }}
       accessibilityRole="button"
       accessibilityLabel={a11yLabel}
       accessibilityHint="Opens the event details"
@@ -103,7 +117,7 @@ export const EventCard = memo(function EventCard({ event, status, onPress }: Eve
           </Text>
         </View>
       </View>
-    </Pressable>
+    </TrackedPressable>
   );
 });
 

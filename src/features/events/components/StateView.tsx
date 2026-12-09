@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { TrackedPressable, type ClickTrackInput } from '@/analytics/react';
 import { Icon, type SymbolName } from '@/components/Icon';
 import { useThemeColors } from '@/components/Themed';
 import { buttonStyles, Type } from '@/constants/Colors';
@@ -9,6 +10,8 @@ export interface StateAction {
   label: string;
   accessibilityLabel?: string;
   onPress: () => void;
+  /** Tracks the tap (e.g. Retry). */
+  analytics?: ClickTrackInput;
 }
 
 interface StateViewProps {
@@ -37,29 +40,41 @@ export function StateView({ icon, title, body, action, secondaryAction, children
       </Text>
       {body ? <Text style={[Type.subhead, styles.center, { color: c.textMuted }]}>{body}</Text> : null}
       {action && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={action.accessibilityLabel ?? action.label}
-          onPress={action.onPress}
+        <ActionButton
+          action={action}
           style={({ pressed }) => [
             buttonStyles.compact,
             styles.action,
             { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 },
           ]}>
           <Text style={[Type.headline, { color: c.onAccent }]}>{action.label}</Text>
-        </Pressable>
+        </ActionButton>
       )}
       {secondaryAction && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={secondaryAction.accessibilityLabel ?? secondaryAction.label}
-          onPress={secondaryAction.onPress}
-          style={styles.textButton}>
+        <ActionButton action={secondaryAction} style={() => styles.textButton}>
           <Text style={[Type.headline, { color: c.accent }]}>{secondaryAction.label}</Text>
-        </Pressable>
+        </ActionButton>
       )}
     </View>
   );
+}
+
+interface ActionButtonProps {
+  action: StateAction;
+  style: (state: { pressed: boolean }) => StyleProp<ViewStyle>;
+  children: ReactNode;
+}
+
+/** Tracked when the action says so, a plain Pressable otherwise. */
+function ActionButton({ action, style, children }: ActionButtonProps) {
+  const props = {
+    accessibilityRole: 'button' as const,
+    accessibilityLabel: action.accessibilityLabel ?? action.label,
+    onPress: action.onPress,
+    style,
+    children,
+  };
+  return action.analytics ? <TrackedPressable {...props} analytics={action.analytics} /> : <Pressable {...props} />;
 }
 
 const styles = StyleSheet.create({

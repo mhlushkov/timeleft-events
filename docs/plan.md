@@ -98,7 +98,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Tests:** screen integration: type a search → list narrows, tap a status chip → list and counts update, no results → clear filters restores the list.
 
 ## Task 5b: Analytics wiring (main, after 3b)
-- [ ] **Goal:** measure whether the feature works: every key interaction produces a typed event.
+- [x] **Goal:** measure whether the feature works: every key interaction produces a typed event.
 - **Scope:** `src/analytics/react/`: `AnalyticsProvider` (client lifecycle, flush on `AppState` background), `useTrack`,
   `TrackedPressable` (required `analytics: { name: ClickEventName; elementId; relatedEventId }`), `useImpressionTracking` for FlashList `onViewableItemsChanged`
   (≥ 50% visible, ≥ 500ms). `EventCard` requires an `impressionName` prop. Wire all catalog events. Batched flush every 20s to the mock transport, using `expo-crypto` `randomUUID` for ids.

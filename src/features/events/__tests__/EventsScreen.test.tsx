@@ -2,6 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import type { AnalyticsClient } from '@/analytics/core';
 import { APP_LOCALE } from '@/constants/Locale';
 
 import { mockFetchResponse, renderWithClient } from '@/test-utils/render';
@@ -72,6 +73,13 @@ async function cardLabels(): Promise<string[]> {
 
 const NOW = Date.parse('2026-12-09T19:00:00Z');
 
+/** Tracked events other than card impressions (FlashList lays out cells in tests, so those fire too). */
+const nonImpressions = (analytics: AnalyticsClient) =>
+  analytics
+    .pending()
+    .filter((e) => e.name !== 'TML_event_card_impression')
+    .map((e) => [e.name, e.elementId, e.relatedEventId, e.props]);
+
 const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 
 beforeEach(() => {
@@ -117,7 +125,7 @@ describe('EventsScreen', () => {
     let resolveRetry: (response: Response) => void = () => {};
     fetchMock.mockResolvedValueOnce(mockFetchResponse(null, 500));
     fetchMock.mockReturnValueOnce(new Promise((resolve) => (resolveRetry = resolve)));
-    await renderWithClient(<EventsScreen />);
+    const { analytics } = await renderWithClient(<EventsScreen />);
 
     expect(await screen.findByText('Couldn’t load events')).toBeOnTheScreen();
     expect(screen.getByText('Check your connection and try again.')).toBeOnTheScreen();
@@ -131,6 +139,53 @@ describe('EventsScreen', () => {
 
     expect(await screen.findByText('Dinner')).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(nonImpressions(analytics)).toEqual([
+      ['TML_retry_click', 'error_retry', null, { screen: 'list' }],
+      ['TML_event_list_view', 'event_list', null, { resultCount: 4 }],
+    ]);
+  });
+
+  it('tracks one impression per card, even when the cards re-render', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    const { analytics } = await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+    // A card counts as seen after 500ms on screen.
+    const waitPastMinimumViewTime = () => act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await waitPastMinimumViewTime();
+
+    // Live off and on again: the same four cards come back, and stay long enough to count again.
+    await userEvent.press(screen.getByRole('button', { name: 'Live, 1 event' }));
+    await waitPastMinimumViewTime();
+    await userEvent.press(screen.getByRole('button', { name: 'Live, 1 event' }));
+    await screen.findByText('4 events');
+    await waitPastMinimumViewTime();
+
+    const impressions = analytics.pending().filter((e) => e.name === 'TML_event_card_impression');
+    expect(impressions.map((e) => [e.elementId, e.relatedEventId])).toEqual([
+      ['event_card', 'evt_live'],
+      ['event_card', 'evt_1'],
+      ['event_card', 'evt_2'],
+      ['event_card', 'evt_zrh'],
+    ]);
+  });
+
+  it('tracks the list view, a status chip, and the filter sheet apply with its sort change', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    const { analytics } = await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.press(screen.getByRole('button', { name: 'Past, 1 event' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: 'Dinner' }));
+    await userEvent.press(screen.getByRole('radio', { name: 'Sort by Most spots' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Show 1 event' }));
+
+    expect(nonImpressions(analytics)).toEqual([
+      ['TML_event_list_view', 'event_list', null, { resultCount: 4 }],
+      ['TML_status_chip_click', 'status_chip', null, { status: 'past', selected: true }],
+      ['TML_filter_apply', 'filter_sheet_apply', null, { cityIds: [], types: ['dinner'], onlyAvailable: false, resultCount: 1 }],
+      ['TML_sort_change', 'filter_sheet_apply', null, { sort: 'spotsLeft' }],
+    ]);
   });
 
   it('explains a broken payload differently from a network error', async () => {

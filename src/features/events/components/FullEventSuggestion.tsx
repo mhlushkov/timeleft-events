@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { TrackedPressable, useTrackOnce } from '@/analytics/react';
 import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { Radius, Space, Type } from '@/constants/Colors';
@@ -24,6 +25,18 @@ export function FullEventSuggestion({ event, similar, onPress }: FullEventSugges
   const meta = TYPE_META[typeKey];
   const typeColor = useTypeColors()[typeKey];
   const [next] = similar;
+  // Seen vs tapped tells us whether people use the suggestion. Once per full event.
+  useTrackOnce(
+    next
+      ? {
+          name: 'TML_full_event_suggestion_impression',
+          elementId: 'full_event_suggestion',
+          relatedEventId: event.id,
+          props: { similarCount: similar.length },
+        }
+      : null,
+    event.id,
+  );
   if (!next) return null;
 
   const kind = (similar.length === 1 ? meta.label : meta.plural).toLowerCase();
@@ -32,7 +45,13 @@ export function FullEventSuggestion({ event, similar, onPress }: FullEventSugges
   const nextLine = `Next: ${d.weekday} ${d.day} ${d.month} at ${d.time}`;
 
   return (
-    <Pressable
+    <TrackedPressable
+      analytics={{
+        name: 'TML_full_event_suggestion_click',
+        elementId: 'full_event_suggestion',
+        relatedEventId: event.id,
+        props: { similarCount: similar.length },
+      }}
       accessibilityRole="button"
       accessibilityLabel={`This one is full. ${title}. ${nextLine}. Show them`}
       onPress={onPress}
@@ -49,7 +68,7 @@ export function FullEventSuggestion({ event, similar, onPress }: FullEventSugges
       <View style={[styles.arrow, { backgroundColor: c.accent }]}>
         <Icon name="arrow.right" fallback="→" size={20} color={c.onAccent} />
       </View>
-    </Pressable>
+    </TrackedPressable>
   );
 }
 

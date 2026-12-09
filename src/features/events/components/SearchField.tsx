@@ -9,10 +9,12 @@ interface SearchFieldProps {
   value: string;
   onChangeText: (value: string) => void;
   onClear: () => void;
+  /** The keyboard's Search key. */
+  onSubmit: () => void;
 }
 
 /** docs/design.md §2.3. Own clear button instead of iOS clearButtonMode (same look on Android). */
-export function SearchField({ value, onChangeText, onClear }: SearchFieldProps) {
+export function SearchField({ value, onChangeText, onClear, onSubmit }: SearchFieldProps) {
   const c = useThemeColors();
   const [focused, setFocused] = useState(false);
 
@@ -26,6 +28,7 @@ export function SearchField({ value, onChangeText, onClear }: SearchFieldProps) 
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onSubmitEditing={onSubmit}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         placeholder="Search dinner, Soho, Zürich…"

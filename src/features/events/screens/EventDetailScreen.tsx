@@ -1,9 +1,10 @@
 import * as Linking from 'expo-linking';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TrackedPressable, useTrackOnce } from '@/analytics/react';
 import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { buttonStyles, Radius, Space, Type, type ThemeColors } from '@/constants/Colors';
@@ -35,7 +36,7 @@ const MAX_SEAT_DOTS = 12;
 
 export default function EventDetailScreen() {
   const c = useThemeColors();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const { data: event, error, isPending, isError, refetch } = useEvent(id);
 
   if (isPending) {
@@ -61,7 +62,12 @@ export default function EventDetailScreen() {
               ? 'Something went wrong on our side. Please try again later.'
               : 'Check your connection and try again.'
           }
-          action={{ label: 'Retry', accessibilityLabel: 'Retry loading the event', onPress: () => refetch() }}
+          action={{
+            label: 'Retry',
+            accessibilityLabel: 'Retry loading the event',
+            onPress: () => refetch(),
+            analytics: { name: 'TML_retry_click', elementId: 'error_retry', relatedEventId: id, props: { screen: 'detail' } },
+          }}
         />
       </View>
     );
@@ -81,11 +87,15 @@ export default function EventDetailScreen() {
     );
   }
 
-  return <EventDetail event={event} />;
+  return <EventDetail event={event} source={source === 'list' || source === 'similar' ? source : 'deep_link'} />;
 }
 
-function EventDetail({ event }: { event: DiningEvent }) {
+function EventDetail({ event, source }: { event: DiningEvent; source: 'list' | 'similar' | 'deep_link' }) {
   const c = useThemeColors();
+  useTrackOnce(
+    { name: 'TML_event_detail_view', elementId: 'event_detail', relatedEventId: event.id, props: { source } },
+    event.id,
+  );
   const insets = useSafeAreaInsets();
   // Same per-minute clock as the list: an open screen moves upcoming → live → past by itself.
   const now = useNow();
@@ -187,6 +197,7 @@ function EventDetail({ event }: { event: DiningEvent }) {
           <FullEventSuggestion event={event} similar={similar} onPress={showSimilar} />
           {/* Future "Book": becomes the full-width accent button; Share moves to a 52×52 square on its left. */}
           <ShareButton
+            eventId={event.id}
             mode={shareMode}
             accessibilityLabel={`Share ${meta.label} in ${event.city.name}`}
             onPress={onShare}
@@ -202,10 +213,12 @@ function EventDetail({ event }: { event: DiningEvent }) {
  * so sharing a full event doesn't look like the thing to do.
  */
 function ShareButton({
+  eventId,
   mode,
   accessibilityLabel,
   onPress,
 }: {
+  eventId: string;
   mode: ShareMode;
   accessibilityLabel: string;
   onPress: () => void;
@@ -214,7 +227,8 @@ function ShareButton({
   const primary = mode === 'invite';
   const fg = primary ? c.onAccent : c.text;
   return (
-    <Pressable
+    <TrackedPressable
+      analytics={{ name: 'TML_event_share_click', elementId: 'share_button', relatedEventId: eventId }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
@@ -226,7 +240,7 @@ function ShareButton({
       ]}>
       <Icon name="square.and.arrow.up" fallback="↗" size={20} color={fg} />
       <Text style={[Type.headline, { color: fg }]}>Share event</Text>
-    </Pressable>
+    </TrackedPressable>
   );
 }
 
