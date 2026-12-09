@@ -123,7 +123,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Tests:** screen integration: the sheet has no sort options, a sort pick reorders the list and tracks once (re-picking the current sort does not). Popover unit test.
 
 ## Task 6: README (main, after `/pr-council`)
-- [ ] **Goal:** a reviewer can run it and understand our thinking.
+- [x] **Goal:** a reviewer can run it and understand our thinking.
 - **Scope:** how to run (Node 22, `nvm use`, Expo Go), decisions and trade-offs (table above), brief ambiguities (see below), testing approach and what is next, AI workflow note and link to the exported conversation.
   Deep links for every reviewer: iOS simulator (`xcrun simctl openurl booted …`), Android emulator (`adb shell am start -W -a android.intent.action.VIEW -d …`),
   and a physical device (Expo Go uses `exp://<LAN IP>:8081/--/event/<id>`, not `timeleftevents://`, which needs a dev build). Include the tabs → Stack decision.
