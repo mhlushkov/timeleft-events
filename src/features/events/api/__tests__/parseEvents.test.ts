@@ -90,6 +90,12 @@ describe('parseEvents', () => {
     expect(parseEvents([raw(overrides)]).events[0]?.booked).toBe(expectedBooked);
   });
 
+  it('lets a valid duplicate win when the first record with that id is invalid', () => {
+    const result = parseEvents([raw({ date: null, booked: 1 }), raw({ booked: 2 })]);
+    expect(result.events.map((e) => e.booked)).toEqual([2]);
+    expect(result.dropped).toBe(1);
+  });
+
   it('dedupes by id, keeping the first record', () => {
     const result = parseEvents([raw({ booked: 1 }), raw({ booked: 2 })]);
     expect(result.events.map((e) => e.booked)).toEqual([1]);

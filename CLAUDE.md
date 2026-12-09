@@ -67,7 +67,7 @@ src/test-utils/          test helpers (renderWithClient, mockFetchResponse)
 
 ## Domain rules (agreed)
 
-- Validate the API at the boundary with zod. Drop records without id, valid date, zone or city; dedupe by id (first wins).
+- Validate the API at the boundary with zod. Drop records without id, valid date, zone or city; dedupe by id (first *valid* record wins). Repair a blank zone name from the same zone id.
   Normalise `type` (trim, lowercase; blank → `"other"`). Unusable `booked` (null, negative, non-integer) becomes `null` = availability unknown. Clamp `booked` to `capacity`.
 - Status: **date wins**. `cancelled` from the server is kept. `live` = started less than 2h ago (`LIVE_WINDOW_MS`). Otherwise `upcoming` or `past`.
 - Times are shown in the **event city's time zone** (static city → IANA map), with a device-zone fallback.

@@ -11,6 +11,7 @@ export interface ParseResult {
 /**
  * Turns the raw API payload into domain events.
  * Never throws on a bad record: it is dropped. Throws only if the payload is not a list.
+ * Duplicate ids: the first *valid* record wins; an invalid record does not claim its id.
  */
 export function parseEvents(payload: unknown): ParseResult {
   const items = rawEventListSchema.parse(payload);
