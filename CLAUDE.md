@@ -38,7 +38,7 @@ npm run check        # all three. Must pass before a task is offered for review
 ## Dependencies
 
 - Always `npx expo install <pkg>` (dev tools: `npx expo install <pkg> -- --save-dev`), then confirm it landed in the right section of `package.json`.
-- Approved: `expo-router`, `@tanstack/react-query`, `@shopify/flash-list`, `zod`, `expo-crypto`, `jest-expo`, `@testing-library/react-native`, `eslint-config-expo`.
+- Approved: `expo-router`, `@tanstack/react-query`, `@shopify/flash-list`, `zod`, `expo-crypto`, `expo-network`, `jest-expo`, `@testing-library/react-native`, `eslint-config-expo`.
 - **Ask before adding anything else.** No `fuse.js`; fuzzy search is our own code.
 
 ## Architecture
