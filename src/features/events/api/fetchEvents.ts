@@ -21,8 +21,16 @@ export class EventsPayloadError extends Error {
   }
 }
 
+/**
+ * The CDN sends `max-age=3600`, so the phone's HTTP cache (OkHttp, NSURLCache) would answer from
+ * disk for an hour without asking. `max-age=0` makes it revalidate with `If-None-Match` every time:
+ * a 304 with no body when nothing changed. (`no-cache` skips the cache entirely on Android: a full
+ * 200 every time. Measured on the emulator.)
+ */
+const REVALIDATE = { 'Cache-Control': 'max-age=0' } as const;
+
 export async function fetchEvents(signal?: AbortSignal): Promise<DiningEvent[]> {
-  const response = await fetch(EVENTS_URL, { signal });
+  const response = await fetch(EVENTS_URL, { signal, headers: REVALIDATE });
   if (!response.ok) throw new EventsRequestError(response.status);
   return parsePayload(await readJson(response));
 }

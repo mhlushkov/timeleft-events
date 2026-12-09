@@ -15,6 +15,15 @@ afterEach(() => {
 });
 
 describe('fetchEvents', () => {
+  it('asks the server to revalidate instead of trusting the hour-long HTTP cache', async () => {
+    mockFetch(mockFetchResponse([]));
+    await fetchEvents();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: { 'Cache-Control': 'max-age=0' } }),
+    );
+  });
+
   it('throws a retryable request error on a non-2xx response', async () => {
     mockFetch(mockFetchResponse(null, 503));
     await expect(fetchEvents()).rejects.toBeInstanceOf(EventsRequestError);
