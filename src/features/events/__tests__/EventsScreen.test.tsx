@@ -1,10 +1,70 @@
-import { render, screen } from '@testing-library/react-native';
+import { screen, userEvent } from '@testing-library/react-native';
+
+import { mockFetchResponse, renderWithClient } from '@/test-utils/render';
 
 import EventsScreen from '../screens/EventsScreen';
 
+const payload = [
+  {
+    id: 'evt_1',
+    type: 'dinner',
+    date: '2026-12-30T19:00:00Z',
+    zone: { id: 1, name: '11th', city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } } },
+    booked: 4,
+    capacity: 6,
+    status: 'upcoming',
+  },
+  {
+    id: 'evt_2',
+    type: ' RUN ',
+    date: '2026-12-31T08:00:00Z',
+    zone: { id: 10, name: 'Malasaña', city: { id: 4, name: 'Madrid', country: { id: 2, name: 'Spain' } } },
+    booked: null,
+    capacity: 20,
+    status: null,
+  },
+  { id: 'evt_bad', type: 'drink', date: null, zone: null, booked: 1, capacity: 2, status: 'upcoming' },
+];
+
+const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+});
+
 describe('EventsScreen', () => {
-  it('renders', async () => {
-    await render(<EventsScreen />);
-    expect(screen.getByText('Events')).toBeOnTheScreen();
+  it('shows a loader, then the valid events', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+
+    expect(screen.getByText('Loading events…')).toBeOnTheScreen();
+
+    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
+    expect(screen.getByText('11th · Paris')).toBeOnTheScreen();
+    expect(screen.getByText('4 of 6 booked')).toBeOnTheScreen();
+    expect(screen.getByText('Run')).toBeOnTheScreen();
+    expect(screen.getByText('Availability unknown')).toBeOnTheScreen();
+    expect(screen.queryByText('Drink')).not.toBeOnTheScreen();
+  });
+
+  it('shows an error with a retry that recovers', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(null, 500));
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+
+    expect(await screen.findByText('Couldn’t load events')).toBeOnTheScreen();
+
+    await userEvent.press(screen.getByRole('button', { name: 'Retry loading events' }));
+
+    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an empty state when the API returns no events', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse([]));
+    await renderWithClient(<EventsScreen />);
+
+    expect(await screen.findByText('No events yet')).toBeOnTheScreen();
   });
 });

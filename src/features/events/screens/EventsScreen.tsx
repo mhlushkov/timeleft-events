@@ -1,24 +1,118 @@
-import { StyleSheet } from 'react-native';
+import { FlashList, type ListRenderItem } from '@shopify/flash-list';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
-import { Text, View } from '@/components/Themed';
+import { Text, useThemeColors, View } from '@/components/Themed';
 
-/** Placeholder: replaced by the discovery list in Task 2. */
+import { EventCard } from '../components/EventCard';
+import { useEvents } from '../hooks/useEvents';
+import type { DiningEvent } from '../types';
+
+const renderItem: ListRenderItem<DiningEvent> = ({ item }) => <EventCard event={item} />;
+const keyExtractor = (item: DiningEvent) => item.id;
+
 export default function EventsScreen() {
+  const colors = useThemeColors();
+  const { data, isPending, isError, refetch } = useEvents();
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
+
+  // Only a user pull shows the spinner; background refetches stay silent.
+  const onRefresh = useCallback(async () => {
+    setIsPullRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  }, [refetch]);
+
+  if (isPending) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator accessibilityLabel="Loading events" />
+        <Text style={[styles.message, { color: colors.mutedText }]}>Loading events…</Text>
+      </View>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.title}>Couldn’t load events</Text>
+        <Text style={[styles.message, { color: colors.mutedText }]}>Check your connection and try again.</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading events"
+          onPress={() => refetch()}
+          style={({ pressed }) => [styles.button, { backgroundColor: colors.tint, opacity: pressed ? 0.7 : 1 }]}>
+          <Text style={styles.buttonText}>Retry</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  // The iOS header is translucent. "automatic" lets iOS inset both the content and the refresh
+  // spinner below it; manual padding would leave the spinner hidden behind the header.
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Events</Text>
-    </View>
+    <FlashList
+      data={data}
+      renderItem={renderItem}
+      keyExtractor={keyExtractor}
+      refreshing={isPullRefreshing}
+      onRefresh={onRefresh}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.listContent}
+      ListHeaderComponent={
+        isError ? (
+          <Text accessibilityRole="alert" style={[styles.banner, { color: colors.danger }]}>
+            Couldn’t refresh. Showing the last loaded events.
+          </Text>
+        ) : null
+      }
+      ListEmptyComponent={
+        <View style={styles.centered}>
+          <Text style={styles.title}>No events yet</Text>
+          <Text style={[styles.message, { color: colors.mutedText }]}>Pull down to check again.</Text>
+        </View>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 24,
+    gap: 8,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  message: {
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  button: {
+    marginTop: 8,
+    minHeight: 44,
+    paddingHorizontal: 24,
+    borderRadius: 22,
+    justifyContent: 'center',
+  },
+  buttonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 16,
+  },
+  banner: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  listContent: {
+    paddingVertical: 8,
   },
 });

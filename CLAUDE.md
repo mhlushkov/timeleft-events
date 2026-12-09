@@ -56,6 +56,8 @@ src/analytics/
   core/                  PURE: catalog, envelope types, queue, serializer, transports. No React/RN imports.
   react/                 provider, hooks, TrackedPressable, impression tracking
 src/components/, src/constants/   shared UI primitives and theme
+src/lib/                 app-wide setup (QueryClient, AppState focus)
+src/test-utils/          test helpers (renderWithClient, mockFetchResponse)
 ```
 
 - **Parallel work:** the worktree session owns `src/features/events/logic/**` and `src/analytics/core/**`.

@@ -41,7 +41,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Tests:** smoke render of `EventsScreen` (proves the test toolchain works).
 
 ## Task 2: Data layer and list (main)
-- [ ] **Goal:** real events on screen, fast, with every state handled.
+- [x] **Goal:** real events on screen, fast, with every state handled.
 - **Scope:** `npx expo install @tanstack/react-query @shopify/flash-list zod`.
   `api/schema.ts` (zod, raw shape), `api/parseEvents.ts` (raw → `DiningEvent[]`: drop invalid, dedupe, normalise type, clamp booked, resolve city time zone),
   `api/fetchEvents.ts`, `QueryClientProvider` in the root layout, `hooks/useEvents.ts`.
