@@ -40,7 +40,7 @@ import {
   sortEvents,
   type FilterQuery,
 } from '../logic';
-import { DEFAULT_QUERY, type DiningEvent, type EventStatus } from '../types';
+import { DEFAULT_QUERY, type DiningEvent, type EventStatus, type SortKey } from '../types';
 
 interface Row {
   event: DiningEvent;
@@ -79,6 +79,7 @@ export default function EventsScreen() {
     showAllStatuses,
     toggleStatus,
     applySheet,
+    setSort,
     setCities,
     clearFilters,
   } = useEventQuery();
@@ -120,14 +121,18 @@ export default function EventsScreen() {
   const closeSheet = useCallback(() => setSheetOpen(false), []);
   const onApplySheet = useCallback(
     (draft: SheetQuery) => {
-      // The apply button tracks the filters; a sort change is its own event.
-      if (draft.sort !== query.sort) {
-        track({ name: 'TML_sort_change', elementId: 'filter_sheet_apply', relatedEventId: null, props: { sort: draft.sort } });
-      }
       applySheet(draft);
       setSheetOpen(false);
     },
-    [applySheet, query.sort, track],
+    [applySheet],
+  );
+  // The native menu is not a TrackedPressable, so the pick is tracked here.
+  const onSortChange = useCallback(
+    (sort: SortKey) => {
+      track({ name: 'TML_sort_change', elementId: 'sort_menu', relatedEventId: null, props: { sort } });
+      setSort(sort);
+    },
+    [setSort, track],
   );
   // Length only: the search text itself may contain personal data.
   const onSearchSubmit = useCallback(
@@ -231,7 +236,12 @@ export default function EventsScreen() {
                 onSelectAll={showAllStatuses}
                 onToggle={toggleStatus}
               />
-              <FilterSortRow activeFilters={activeFilters} sort={query.sort} onOpenSheet={openSheet} />
+              <FilterSortRow
+                activeFilters={activeFilters}
+                sort={query.sort}
+                onOpenFilters={openSheet}
+                onSortChange={onSortChange}
+              />
               {banner}
               <Text style={[Type.footnote, styles.resultLine, { color: c.textMuted }]}>
                 {formatResultLine(rows.length, selectedCityNames)}

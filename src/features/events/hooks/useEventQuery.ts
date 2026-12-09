@@ -1,10 +1,10 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 
 import { toggleStatusFilter } from '../logic';
-import { DEFAULT_QUERY, type EventQuery, type EventStatus } from '../types';
+import { DEFAULT_QUERY, type EventQuery, type EventStatus, type SortKey } from '../types';
 
 /** What the filter sheet edits as a draft and applies in one go. */
-export type SheetQuery = Pick<EventQuery, 'types' | 'onlyAvailable' | 'sort'>;
+export type SheetQuery = Pick<EventQuery, 'types' | 'onlyAvailable'>;
 
 /**
  * List query state. `query.search` follows the input on every keystroke; `deferredQuery` is what the
@@ -23,6 +23,7 @@ export function useEventQuery() {
     [],
   );
   const applySheet = useCallback((sheet: SheetQuery) => setQuery((q) => ({ ...q, ...sheet })), []);
+  const setSort = useCallback((sort: SortKey) => setQuery((q) => ({ ...q, sort })), []);
   const setCities = useCallback((cityIds: number[]) => setQuery((q) => ({ ...q, cityIds })), []);
   /** Back to the default view, keeping the search text, sort and city choice. */
   const clearFilters = useCallback(
@@ -44,6 +45,7 @@ export function useEventQuery() {
     showAllStatuses,
     toggleStatus,
     applySheet,
+    setSort,
     setCities,
     clearFilters,
   };

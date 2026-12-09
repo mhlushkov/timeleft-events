@@ -114,6 +114,14 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Done when:** a full event with alternatives shows the card and opens the list; with none, only Share shows.
 - **Tests:** similarity rules (table), suggestion card count and next, list order, card → detail, empty list.
 
+## Task 5d: Separate sort menu and filter sheet (extra, requested after 5c)
+- [x] **Goal:** Sort and Filters each open their own control instead of the same sheet.
+- **Scope:** `SortMenu`: on iOS a native SwiftUI menu (`@expo/ui` `Menu` + inline `Picker`: "Sort events", checkmark, icons); on Android/web
+  a popover under the button with the same look. The pick applies at once and tracks `TML_sort_change` (`sort_menu`). `FilterSheet` becomes a
+  short bottom sheet over a dimmed list: Type chips, "Only with spots left", "Show N events"; no sort section. `SheetQuery` drops `sort`, `useEventQuery` gains `setSort`.
+- **Done when:** in Expo Go on iOS, tapping Sort opens the system menu and re-sorts the list; Filters opens the sheet without sort.
+- **Tests:** screen integration: the sheet has no sort options, a sort pick reorders the list and tracks once (re-picking the current sort does not). Popover unit test.
+
 ## Task 6: README (main, after `/pr-council`)
 - [ ] **Goal:** a reviewer can run it and understand our thinking.
 - **Scope:** how to run (Node 22, `nvm use`, Expo Go), decisions and trade-offs (table above), brief ambiguities (see below), testing approach and what is next, AI workflow note and link to the exported conversation.

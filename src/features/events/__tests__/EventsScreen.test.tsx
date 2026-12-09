@@ -169,22 +169,26 @@ describe('EventsScreen', () => {
     ]);
   });
 
-  it('tracks the list view, a status chip, and the filter sheet apply with its sort change', async () => {
+  it('tracks the list view, a status chip, the filter sheet apply and a sort pick', async () => {
     fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
     const { analytics } = await renderWithClient(<EventsScreen />);
     await screen.findByText('4 events');
 
     await userEvent.press(screen.getByRole('button', { name: 'Past, 1 event' }));
     await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    // Sort is no longer part of the filter sheet.
+    expect(screen.queryByRole('radio', { name: /Sort by/ })).not.toBeOnTheScreen();
     await userEvent.press(screen.getByRole('checkbox', { name: 'Dinner' }));
-    await userEvent.press(screen.getByRole('radio', { name: 'Sort by Most spots' }));
     await userEvent.press(screen.getByRole('button', { name: 'Show 1 event' }));
+    await pickSort('spotsLeft');
+    // Picking the sort that is already on is not a change.
+    await pickSort('spotsLeft');
 
     expect(nonImpressions(analytics)).toEqual([
       ['TML_event_list_view', 'event_list', null, { resultCount: 4 }],
       ['TML_status_chip_click', 'status_chip', null, { status: 'past', selected: true }],
       ['TML_filter_apply', 'filter_sheet_apply', null, { cityIds: [], types: ['dinner'], onlyAvailable: false, resultCount: 1 }],
-      ['TML_sort_change', 'filter_sheet_apply', null, { sort: 'spotsLeft' }],
+      ['TML_sort_change', 'sort_menu', null, { sort: 'spotsLeft' }],
     ]);
   });
 
@@ -357,11 +361,11 @@ describe('EventsScreen', () => {
     await renderWithClient(<EventsScreen />);
     await screen.findByText('4 events');
 
-    await userEvent.press(screen.getByRole('button', { name: 'Sort: Soonest. Change sort' }));
-    await userEvent.press(screen.getByRole('radio', { name: 'Sort by Most spots' }));
-    await userEvent.press(screen.getByRole('button', { name: 'Show 4 events' }));
+    expect(screen.getByTestId('sort_menu')).toHaveProp('selection', 'date');
+    await pickSort('spotsLeft');
 
-    expect(screen.getByRole('button', { name: 'Sort: Most spots. Change sort' })).toBeOnTheScreen();
+    // Applies straight from the menu: no sheet, no confirm button.
+    expect(screen.getByTestId('sort_menu')).toHaveProp('selection', 'spotsLeft');
     // Most spots first, unknown availability last.
     expect((await cardLabels()).map((label) => label.split(', ').at(-1))).toEqual([
       '5 spots left', // Zürich
@@ -411,3 +415,13 @@ describe('EventsScreen', () => {
     expect(await screen.findByText('4 events')).toBeOnTheScreen();
   });
 });
+
+/**
+ * The iOS sort menu is a native SwiftUI Picker (@expo/ui): Jest cannot open it, so this sends the
+ * native selection event the system menu would send.
+ */
+async function pickSort(sort: string) {
+  await act(async () => {
+    fireEvent(screen.getByTestId('sort_menu'), 'selectionChange', { nativeEvent: { selection: sort } });
+  });
+}
