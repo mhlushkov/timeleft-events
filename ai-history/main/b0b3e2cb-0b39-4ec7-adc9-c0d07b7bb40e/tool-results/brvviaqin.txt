@@ -1,0 +1,877 @@
+commit 2e671be8dfe1e578b66bad4d542e26a2ae3eee65
+Author: Maksym Hlushkov <mhlushkov@gmail.com>
+Date:   Wed Dec 9 18:20:40 2026 +0100
+
+    feat(events): fetch, validate and list events
+    
+    - zod per-record validation; parseEvents drops/repairs dirty records
+    - city time zones, TanStack Query with AppState refetch
+    - FlashList screen with loading, error/retry, empty, pull-to-refresh
+    - parseEvents table tests, screen integration tests with mocked fetch
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ CLAUDE.md                                          |   2 +
+ docs/plan.md                                       |   2 +-
+ package-lock.json                                  |  50 ++++++++-
+ package.json                                       |  15 ++-
+ src/app/_layout.tsx                                |  18 ++-
+ src/components/Themed.tsx                          |   4 +
+ src/constants/Colors.ts                            |  16 ++-
+ .../events/__tests__/EventsScreen.test.tsx         |  68 +++++++++++-
+ .../events/api/__tests__/parseEvents.test.ts       | 123 +++++++++++++++++++++
+ src/features/events/api/cityTimeZones.ts           |  25 +++++
+ src/features/events/api/fetchEvents.ts             |  17 +++
+ src/features/events/api/parseEvents.ts             |  62 +++++++++++
+ src/features/events/api/schema.ts                  |  32 ++++++
+ src/features/events/components/EventCard.tsx       | 104 +++++++++++++++++
+ src/features/events/hooks/useEvents.ts             |  12 ++
+ src/features/events/screens/EventsScreen.tsx       | 112 +++++++++++++++++--
+ src/lib/queryClient.ts                             |  23 ++++
+ src/test-utils/render.tsx                          |  15 +++
+ 18 files changed, 672 insertions(+), 28 deletions(-)
+commit 2e671be8dfe1e578b66bad4d542e26a2ae3eee65
+Author: Maksym Hlushkov <mhlushkov@gmail.com>
+Date:   Wed Dec 9 18:20:40 2026 +0100
+
+    feat(events): fetch, validate and list events
+    
+    - zod per-record validation; parseEvents drops/repairs dirty records
+    - city time zones, TanStack Query with AppState refetch
+    - FlashList screen with loading, error/retry, empty, pull-to-refresh
+    - parseEvents table tests, screen integration tests with mocked fetch
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 905573c..d382b6a 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -56,6 +56,8 @@ src/analytics/
+   core/                  PURE: catalog, envelope types, queue, serializer, transports. No React/RN imports.
+   react/                 provider, hooks, TrackedPressable, impression tracking
+ src/components/, src/constants/   shared UI primitives and theme
++src/lib/                 app-wide setup (QueryClient, AppState focus)
++src/test-utils/          test helpers (renderWithClient, mockFetchResponse)
+ ```
+ 
+ - **Parallel work:** the worktree session owns `src/features/events/logic/**` and `src/analytics/core/**`.
+diff --git a/docs/plan.md b/docs/plan.md
+index 425dd45..88f9865 100644
+--- a/docs/plan.md
++++ b/docs/plan.md
+@@ -41,7 +41,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
+ - **Tests:** smoke render of `EventsScreen` (proves the test toolchain works).
+ 
+ ## Task 2: Data layer and list (main)
+-- [ ] **Goal:** real events on screen, fast, with every state handled.
++- [x] **Goal:** real events on screen, fast, with every state handled.
+ - **Scope:** `npx expo install @tanstack/react-query @shopify/flash-list zod`.
+   `api/schema.ts` (zod, raw shape), `api/parseEvents.ts` (raw → `DiningEvent[]`: drop invalid, dedupe, normalise type, clamp booked, resolve city time zone),
+   `api/fetchEvents.ts`, `QueryClientProvider` in the root layout, `hooks/useEvents.ts`.
+diff --git a/package.json b/package.json
+index cf28913..6e154db 100644
+--- a/package.json
++++ b/package.json
+@@ -3,6 +3,8 @@
+   "version": "1.0.0",
+   "main": "expo-router/entry",
+   "dependencies": {
++    "@shopify/flash-list": "~2.3.2",
++    "@tanstack/react-query": "^5.108.7",
+     "expo": "~58.1.2",
+     "expo-constants": "~58.0.16",
+     "expo-crypto": "~58.0.9",
+@@ -20,7 +22,8 @@
+     "react-native-safe-area-context": "~5.11.1",
+     "react-native-screens": "~4.31.0",
+     "react-native-web": "~0.21.4",
+-    "react-native-worklets": "0.13.0"
++    "react-native-worklets": "0.13.0",
++    "zod": "^4.6.7"
+   },
+   "devDependencies": {
+     "@testing-library/react-native": "^14.1.1",
+@@ -44,7 +47,15 @@
+   },
+   "private": true,
+   "jest": {
+-    "preset": "jest-expo"
++    "preset": "jest-expo",
++    "setupFiles": [
++      "@shopify/flash-list/jestSetup"
++    ],
++    "transformIgnorePatterns": [
++      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@shopify/flash-list))",
++      "/node_modules/react-native-reanimated/plugin/",
++      "/node_modules/@react-native/babel-preset/"
++    ]
+   },
+   "engines": {
+     "node": ">=22.13.0"
+diff --git a/src/app/_layout.tsx b/src/app/_layout.tsx
+index dd652a7..6009bda 100644
+--- a/src/app/_layout.tsx
++++ b/src/app/_layout.tsx
+@@ -1,7 +1,10 @@
++import { QueryClientProvider } from '@tanstack/react-query';
+ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
++import { useEffect, useState } from 'react';
+ import 'react-native-reanimated';
+ 
+ import { useColorScheme } from '@/components/useColorScheme';
++import { bindQueryFocusToAppState, createQueryClient } from '@/lib/queryClient';
+ 
+ export {
+   // Catch any errors thrown by the Layout component.
+@@ -10,12 +13,17 @@ export {
+ 
+ export default function RootLayout() {
+   const colorScheme = useColorScheme();
++  const [queryClient] = useState(createQueryClient);
++
++  useEffect(bindQueryFocusToAppState, []);
+ 
+   return (
+-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+-      <Stack>
+-        <Stack.Screen name="index" options={{ title: 'Events' }} />
+-      </Stack>
+-    </ThemeProvider>
++    <QueryClientProvider client={queryClient}>
++      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
++        <Stack>
++          <Stack.Screen name="index" options={{ title: 'Events' }} />
++        </Stack>
++      </ThemeProvider>
++    </QueryClientProvider>
+   );
+ }
+diff --git a/src/components/Themed.tsx b/src/components/Themed.tsx
+index ab3a452..d96c2f7 100644
+--- a/src/components/Themed.tsx
++++ b/src/components/Themed.tsx
+@@ -35,6 +35,10 @@ export function useThemeColor(
+   }
+ }
+ 
++export function useThemeColors() {
++  return Colors[useColorScheme()];
++}
++
+ export function Text(props: TextProps) {
+   const { style, lightColor, darkColor, ...otherProps } = props;
+   const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
+diff --git a/src/constants/Colors.ts b/src/constants/Colors.ts
+index 1c706c7..18cd6d9 100644
+--- a/src/constants/Colors.ts
++++ b/src/constants/Colors.ts
+@@ -1,19 +1,25 @@
+ const tintColorLight = '#2f95dc';
+-const tintColorDark = '#fff';
++const tintColorDark = '#6cb8f0';
+ 
+ export default {
+   light: {
+     text: '#000',
++    mutedText: '#5f6368',
+     background: '#fff',
++    card: '#f5f6f8',
++    border: '#e3e5e8',
++    track: '#dfe2e6',
+     tint: tintColorLight,
+-    tabIconDefault: '#ccc',
+-    tabIconSelected: tintColorLight,
++    danger: '#c62828',
+   },
+   dark: {
+     text: '#fff',
++    mutedText: '#a7acb2',
+     background: '#000',
++    card: '#16181b',
++    border: '#2a2d31',
++    track: '#33373c',
+     tint: tintColorDark,
+-    tabIconDefault: '#ccc',
+-    tabIconSelected: tintColorDark,
++    danger: '#ef6b6b',
+   },
+ };
+diff --git a/src/features/events/__tests__/EventsScreen.test.tsx b/src/features/events/__tests__/EventsScreen.test.tsx
+index 5e93ff0..f14f3ed 100644
+--- a/src/features/events/__tests__/EventsScreen.test.tsx
++++ b/src/features/events/__tests__/EventsScreen.test.tsx
+@@ -1,10 +1,70 @@
+-import { render, screen } from '@testing-library/react-native';
++import { screen, userEvent } from '@testing-library/react-native';
++
++import { mockFetchResponse, renderWithClient } from '@/test-utils/render';
+ 
+ import EventsScreen from '../screens/EventsScreen';
+ 
++const payload = [
++  {
++    id: 'evt_1',
++    type: 'dinner',
++    date: '2026-12-30T19:00:00Z',
++    zone: { id: 1, name: '11th', city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } } },
++    booked: 4,
++    capacity: 6,
++    status: 'upcoming',
++  },
++  {
++    id: 'evt_2',
++    type: ' RUN ',
++    date: '2026-12-31T08:00:00Z',
++    zone: { id: 10, name: 'Malasaña', city: { id: 4, name: 'Madrid', country: { id: 2, name: 'Spain' } } },
++    booked: null,
++    capacity: 20,
++    status: null,
++  },
++  { id: 'evt_bad', type: 'drink', date: null, zone: null, booked: 1, capacity: 2, status: 'upcoming' },
++];
++
++const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
++
++beforeEach(() => {
++  fetchMock.mockReset();
++  globalThis.fetch = fetchMock as unknown as typeof fetch;
++});
++
+ describe('EventsScreen', () => {
+-  it('renders', async () => {
+-    await render(<EventsScreen />);
+-    expect(screen.getByText('Events')).toBeOnTheScreen();
++  it('shows a loader, then the valid events', async () => {
++    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
++    await renderWithClient(<EventsScreen />);
++
++    expect(screen.getByText('Loading events…')).toBeOnTheScreen();
++
++    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
++    expect(screen.getByText('11th · Paris')).toBeOnTheScreen();
++    expect(screen.getByText('4 of 6 booked')).toBeOnTheScreen();
++    expect(screen.getByText('Run')).toBeOnTheScreen();
++    expect(screen.getByText('Availability unknown')).toBeOnTheScreen();
++    expect(screen.queryByText('Drink')).not.toBeOnTheScreen();
++  });
++
++  it('shows an error with a retry that recovers', async () => {
++    fetchMock.mockResolvedValueOnce(mockFetchResponse(null, 500));
++    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
++    await renderWithClient(<EventsScreen />);
++
++    expect(await screen.findByText('Couldn’t load events')).toBeOnTheScreen();
++
++    await userEvent.press(screen.getByRole('button', { name: 'Retry loading events' }));
++
++    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
++    expect(fetchMock).toHaveBeenCalledTimes(2);
++  });
++
++  it('shows an empty state when the API returns no events', async () => {
++    fetchMock.mockResolvedValueOnce(mockFetchResponse([]));
++    await renderWithClient(<EventsScreen />);
++
++    expect(await screen.findByText('No events yet')).toBeOnTheScreen();
+   });
+ });
+diff --git a/src/features/events/api/__tests__/parseEvents.test.ts b/src/features/events/api/__tests__/parseEvents.test.ts
+new file mode 100644
+index 0000000..c547294
+--- /dev/null
++++ b/src/features/events/api/__tests__/parseEvents.test.ts
+@@ -0,0 +1,123 @@
++import { parseEvents } from '../parseEvents';
++
++/** A valid raw record shaped like the real API; override fields per case. */
++function raw(overrides: Record<string, unknown> = {}) {
++  return {
++    id: 'evt_1',
++    type: 'dinner',
++    date: '2026-12-30T16:30:00Z',
++    zone: {
++      id: 1,
++      name: '11th',
++      city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } },
++    },
++    booked: 40,
++    capacity: 50,
++    status: 'upcoming',
++    ...overrides,
++  };
++}
++
++describe('parseEvents', () => {
++  it('maps a valid record to a DiningEvent', () => {
++    expect(parseEvents([raw()])).toEqual({
++      dropped: 0,
++      events: [
++        {
++          id: 'evt_1',
++          type: 'dinner',
++          startsAt: Date.UTC(2026, 11, 30, 16, 30),
++          zone: { id: 1, name: '11th' },
++          city: { id: 1, name: 'Paris', country: 'France', timeZone: 'Europe/Paris' },
++          booked: 40,
++          capacity: 50,
++          cancelled: false,
++        },
++      ],
++    });
++  });
++
++  it.each([
++    ['missing date', { date: null }],
++    ['unparseable date', { date: 'next tuesday' }],
++    ['missing zone', { zone: null }],
++    ['missing city', { zone: { id: 10, name: 'Malasaña', city: null } }],
++    ['blank id', { id: '  ' }],
++    ['negative capacity', { capacity: -1 }],
++    ['non-numeric booked', { booked: 'ten' }],
++  ])('drops a record with %s', (_case, overrides) => {
++    expect(parseEvents([raw(overrides)])).toEqual({ events: [], dropped: 1 });
++  });
++
++  it.each([
++    ['DRINK', 'drink'],
++    [' drink ', 'drink'],
++    ['run ', 'run'],
++    ['Dinner', 'dinner'],
++    ['brunch', 'brunch'],
++    ['', 'other'],
++    ['   ', 'other'],
++    [null, 'other'],
++    [undefined, 'other'],
++  ])('normalises type %p to %p', (type, expected) => {
++    expect(parseEvents([raw({ type })]).events[0]?.type).toBe(expected);
++  });
++
++  it.each([
++    ['cancelled', true],
++    [' Cancelled ', true],
++    ['upcoming', false],
++    ['past', false],
++    [null, false],
++    [undefined, false],
++  ])('reads server status %p as cancelled=%p', (status, cancelled) => {
++    expect(parseEvents([raw({ status })]).events[0]?.cancelled).toBe(cancelled);
++  });
++
++  it('keeps an event whose status field is absent', () => {
++    const { status: _omitted, ...withoutStatus } = raw();
++    expect(parseEvents([withoutStatus]).events).toHaveLength(1);
++  });
++
++  it.each([
++    ['over-booked', { booked: 16, capacity: 12 }, 12],
++    ['zero capacity', { booked: 0, capacity: 0 }, 0],
++    ['unknown bookings', { booked: null }, null],
++    ['missing bookings', { booked: undefined }, null],
++  ])('handles %s', (_case, overrides, expectedBooked) => {
++    expect(parseEvents([raw(overrides)]).events[0]?.booked).toBe(expectedBooked);
++  });
++
++  it('dedupes by id, keeping the first record', () => {
++    const result = parseEvents([raw({ booked: 1 }), raw({ booked: 2 })]);
++    expect(result.events.map((e) => e.booked)).toEqual([1]);
++    expect(result.dropped).toBe(1);
++  });
++
++  it('keeps valid records around invalid ones, in API order', () => {
++    const result = parseEvents([raw({ id: 'a' }), raw({ id: 'b', zone: null }), raw({ id: 'c' })]);
++    expect(result.events.map((e) => e.id)).toEqual(['a', 'c']);
++    expect(result.dropped).toBe(1);
++  });
++
++  it('repairs a blank zone name from another record with the same zone id', () => {
++    const blank = { id: 1, name: '', city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } } };
++    const result = parseEvents([raw({ id: 'a', zone: blank }), raw({ id: 'b' })]);
++    expect(result.events.map((e) => e.zone.name)).toEqual(['11th', '11th']);
++    expect(result.dropped).toBe(0);
++  });
++
++  it('drops a blank zone name that cannot be repaired', () => {
++    const blank = { id: 77, name: ' ', city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } } };
++    expect(parseEvents([raw({ zone: blank })])).toEqual({ events: [], dropped: 1 });
++  });
++
++  it('falls back to the device time zone for an unknown city', () => {
++    const zone = { id: 99, name: 'Centro', city: { id: 99, name: 'Atlantis', country: { id: 9, name: 'Sea' } } };
++    expect(parseEvents([raw({ zone })]).events[0]?.city.timeZone).toBeNull();
++  });
++
++  it('throws when the payload is not a list', () => {
++    expect(() => parseEvents({ events: [] })).toThrow();
++  });
++});
+diff --git a/src/features/events/api/cityTimeZones.ts b/src/features/events/api/cityTimeZones.ts
+new file mode 100644
+index 0000000..b547440
+--- /dev/null
++++ b/src/features/events/api/cityTimeZones.ts
+@@ -0,0 +1,25 @@
++/**
++ * IANA time zones for the cities the API serves, keyed by API city id.
++ * The payload has no time zone, and users plan in the event's local time.
++ * Unknown cities fall back to the device zone (timeZone: null).
++ */
++const CITY_TIME_ZONES: Readonly<Record<number, string>> = {
++  1: 'Europe/Paris', // Paris
++  2: 'Europe/Paris', // Lyon
++  3: 'Europe/Madrid', // Málaga
++  4: 'Europe/Madrid', // Madrid
++  5: 'America/Sao_Paulo', // São Paulo
++  6: 'America/Manaus', // Manaus
++  7: 'America/New_York', // New York
++  8: 'America/Los_Angeles', // Los Angeles
++  9: 'Europe/Warsaw', // Kraków
++  10: 'Europe/Zurich', // Zürich
++  11: 'Europe/London', // London
++  12: 'Asia/Bangkok', // Bangkok
++  13: 'Australia/Melbourne', // Melbourne
++  14: 'Europe/Lisbon', // Lisboa
++};
++
++export function getCityTimeZone(cityId: number): string | null {
++  return CITY_TIME_ZONES[cityId] ?? null;
++}
+diff --git a/src/features/events/api/fetchEvents.ts b/src/features/events/api/fetchEvents.ts
+new file mode 100644
+index 0000000..be56e72
+--- /dev/null
++++ b/src/features/events/api/fetchEvents.ts
+@@ -0,0 +1,17 @@
++import type { DiningEvent } from '../types';
++import { parseEvents } from './parseEvents';
++
++export const EVENTS_URL = 'https://cdn.timeleft.com/frontend-tech-test/mobile-events.json';
++
++export class EventsRequestError extends Error {
++  constructor(readonly status: number) {
++    super(`Events request failed with HTTP ${status}`);
++    this.name = 'EventsRequestError';
++  }
++}
++
++export async function fetchEvents(signal?: AbortSignal): Promise<DiningEvent[]> {
++  const response = await fetch(EVENTS_URL, { signal });
++  if (!response.ok) throw new EventsRequestError(response.status);
++  return parseEvents(await response.json()).events;
++}
+diff --git a/src/features/events/api/parseEvents.ts b/src/features/events/api/parseEvents.ts
+new file mode 100644
+index 0000000..cc3863b
+--- /dev/null
++++ b/src/features/events/api/parseEvents.ts
+@@ -0,0 +1,62 @@
++import type { DiningEvent } from '../types';
++import { getCityTimeZone } from './cityTimeZones';
++import { type RawEvent, rawEventListSchema, rawEventSchema } from './schema';
++
++export interface ParseResult {
++  events: DiningEvent[];
++  /** Records dropped as invalid or duplicate. Useful for logging and data-quality alerts. */
++  dropped: number;
++}
++
++/**
++ * Turns the raw API payload into domain events.
++ * Never throws on a bad record: it is dropped. Throws only if the payload is not a list.
++ */
++export function parseEvents(payload: unknown): ParseResult {
++  const items = rawEventListSchema.parse(payload);
++  const valid: RawEvent[] = [];
++  const zoneNames = new Map<number, string>();
++
++  for (const item of items) {
++    const result = rawEventSchema.safeParse(item);
++    if (!result.success) continue;
++    valid.push(result.data);
++    const { zone } = result.data;
++    if (zone.name && !zoneNames.has(zone.id)) zoneNames.set(zone.id, zone.name);
++  }
++
++  const seen = new Set<string>();
++  const events: DiningEvent[] = [];
++  for (const raw of valid) {
++    const zoneName = raw.zone.name || zoneNames.get(raw.zone.id);
++    if (!zoneName || seen.has(raw.id)) continue;
++    seen.add(raw.id);
++    events.push(toDiningEvent(raw, zoneName));
++  }
++
++  return { events, dropped: items.length - events.length };
++}
++
++function toDiningEvent(raw: RawEvent, zoneName: string): DiningEvent {
++  const { zone } = raw;
++  return {
++    id: raw.id,
++    type: normalizeType(raw.type),
++    startsAt: Date.parse(raw.date),
++    zone: { id: zone.id, name: zoneName },
++    city: {
++      id: zone.city.id,
++      name: zone.city.name,
++      country: zone.city.country.name,
++      timeZone: getCityTimeZone(zone.city.id),
++    },
++    booked: raw.booked == null ? null : Math.min(raw.booked, raw.capacity),
++    capacity: raw.capacity,
++    cancelled: raw.status?.trim().toLowerCase() === 'cancelled',
++  };
++}
++
++function normalizeType(type: string | null | undefined): string {
++  const normalized = type?.trim().toLowerCase();
++  return normalized ? normalized : 'other';
++}
+diff --git a/src/features/events/api/schema.ts b/src/features/events/api/schema.ts
+new file mode 100644
+index 0000000..2be8f5e
+--- /dev/null
++++ b/src/features/events/api/schema.ts
+@@ -0,0 +1,32 @@
++import { z } from 'zod';
++
++/**
++ * Raw API record, validated per item. Fields we can repair (type, booked, status, zone name)
++ * are loose; fields we cannot show an event without (id, date, zone, city) are strict.
++ */
++export const rawEventSchema = z.object({
++  id: z.string().trim().min(1),
++  type: z.string().nullish(),
++  date: z.iso.datetime({ offset: true }),
++  zone: z.object({
++    id: z.number(),
++    // Blank in a few records; repaired from another record with the same zone id.
++    name: z.string().trim(),
++    city: z.object({
++      id: z.number(),
++      name: z.string().trim().min(1),
++      country: z.object({
++        id: z.number(),
++        name: z.string().trim().min(1),
++      }),
++    }),
++  }),
++  booked: z.number().int().nonnegative().nullish(),
++  capacity: z.number().int().nonnegative(),
++  status: z.string().nullish(),
++});
++
++export type RawEvent = z.infer<typeof rawEventSchema>;
++
++/** The endpoint must return an array; items are validated one by one. */
++export const rawEventListSchema = z.array(z.unknown());
+diff --git a/src/features/events/components/EventCard.tsx b/src/features/events/components/EventCard.tsx
+new file mode 100644
+index 0000000..625666e
+--- /dev/null
++++ b/src/features/events/components/EventCard.tsx
+@@ -0,0 +1,104 @@
++import { memo } from 'react';
++import { StyleSheet, View } from 'react-native';
++
++import { Text, useThemeColors } from '@/components/Themed';
++
++import type { DiningEvent } from '../types';
++
++interface EventCardProps {
++  event: DiningEvent;
++}
++
++export const EventCard = memo(function EventCard({ event }: EventCardProps) {
++  const colors = useThemeColors();
++  const when = formatStartsAt(event.startsAt, event.city.timeZone);
++  const where = `${event.zone.name} · ${event.city.name}`;
++  const capacity = describeCapacity(event);
++
++  return (
++    <View
++      accessible
++      accessibilityLabel={`${capitalize(event.type)}, ${when}, ${where}, ${capacity.label}`}
++      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
++      <View style={styles.header}>
++        <Text style={styles.type}>{capitalize(event.type)}</Text>
++        {event.cancelled && <Text style={[styles.cancelled, { color: colors.danger }]}>Cancelled</Text>}
++      </View>
++      <Text style={[styles.meta, { color: colors.mutedText }]}>{when}</Text>
++      <Text style={[styles.meta, { color: colors.mutedText }]}>{where}</Text>
++      {capacity.ratio !== null && (
++        <View style={[styles.track, { backgroundColor: colors.track }]}>
++          <View style={[styles.fill, { backgroundColor: colors.tint, width: `${capacity.ratio * 100}%` }]} />
++        </View>
++      )}
++      <Text style={[styles.meta, { color: colors.mutedText }]}>{capacity.label}</Text>
++    </View>
++  );
++});
++
++function describeCapacity({ booked, capacity }: DiningEvent): { ratio: number | null; label: string } {
++  if (booked === null) return { ratio: null, label: 'Availability unknown' };
++  const ratio = capacity === 0 ? 1 : booked / capacity;
++  return { ratio, label: `${booked} of ${capacity} booked` };
++}
++
++function capitalize(value: string): string {
++  return value.charAt(0).toUpperCase() + value.slice(1);
++}
++
++// Temporary: replaced by logic/format.ts (Task 3a) in Task 5a.
++const formatters = new Map<string, Intl.DateTimeFormat>();
++function formatStartsAt(startsAt: number, timeZone: string | null): string {
++  const key = timeZone ?? 'device';
++  let formatter = formatters.get(key);
++  if (!formatter) {
++    formatter = new Intl.DateTimeFormat(undefined, {
++      weekday: 'short',
++      day: 'numeric',
++      month: 'short',
++      year: 'numeric',
++      hour: '2-digit',
++      minute: '2-digit',
++      timeZone: timeZone ?? undefined,
++    });
++    formatters.set(key, formatter);
++  }
++  return formatter.format(startsAt);
++}
++
++const styles = StyleSheet.create({
++  card: {
++    marginHorizontal: 16,
++    marginVertical: 6,
++    padding: 14,
++    borderRadius: 12,
++    borderWidth: StyleSheet.hairlineWidth,
++    gap: 4,
++  },
++  header: {
++    flexDirection: 'row',
++    justifyContent: 'space-between',
++    alignItems: 'center',
++  },
++  type: {
++    fontSize: 17,
++    fontWeight: '600',
++  },
++  cancelled: {
++    fontSize: 13,
++    fontWeight: '600',
++  },
++  meta: {
++    fontSize: 14,
++  },
++  track: {
++    height: 6,
++    borderRadius: 3,
++    overflow: 'hidden',
++    marginTop: 6,
++  },
++  fill: {
++    height: '100%',
++    borderRadius: 3,
++  },
++});
+diff --git a/src/features/events/hooks/useEvents.ts b/src/features/events/hooks/useEvents.ts
+new file mode 100644
+index 0000000..2eb2dc2
+--- /dev/null
++++ b/src/features/events/hooks/useEvents.ts
+@@ -0,0 +1,12 @@
++import { useQuery } from '@tanstack/react-query';
++
++import { fetchEvents } from '../api/fetchEvents';
++
++export const eventsQueryKey = ['events'] as const;
++
++export function useEvents() {
++  return useQuery({
++    queryKey: eventsQueryKey,
++    queryFn: ({ signal }) => fetchEvents(signal),
++  });
++}
+diff --git a/src/features/events/screens/EventsScreen.tsx b/src/features/events/screens/EventsScreen.tsx
+index 9b0cef6..60411df 100644
+--- a/src/features/events/screens/EventsScreen.tsx
++++ b/src/features/events/screens/EventsScreen.tsx
+@@ -1,24 +1,118 @@
+-import { StyleSheet } from 'react-native';
++import { FlashList, type ListRenderItem } from '@shopify/flash-list';
++import { useCallback, useState } from 'react';
++import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+ 
+-import { Text, View } from '@/components/Themed';
++import { Text, useThemeColors, View } from '@/components/Themed';
++
++import { EventCard } from '../components/EventCard';
++import { useEvents } from '../hooks/useEvents';
++import type { DiningEvent } from '../types';
++
++const renderItem: ListRenderItem<DiningEvent> = ({ item }) => <EventCard event={item} />;
++const keyExtractor = (item: DiningEvent) => item.id;
+ 
+-/** Placeholder: replaced by the discovery list in Task 2. */
+ export default function EventsScreen() {
++  const colors = useThemeColors();
++  const { data, isPending, isError, refetch } = useEvents();
++  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
++
++  // Only a user pull shows the spinner; background refetches stay silent.
++  const onRefresh = useCallback(async () => {
++    setIsPullRefreshing(true);
++    try {
++      await refetch();
++    } finally {
++      setIsPullRefreshing(false);
++    }
++  }, [refetch]);
++
++  if (isPending) {
++    return (
++      <View style={styles.centered}>
++        <ActivityIndicator accessibilityLabel="Loading events" />
++        <Text style={[styles.message, { color: colors.mutedText }]}>Loading events…</Text>
++      </View>
++    );
++  }
++
++  if (isError && !data) {
++    return (
++      <View style={styles.centered}>
++        <Text style={styles.title}>Couldn’t load events</Text>
++        <Text style={[styles.message, { color: colors.mutedText }]}>Check your connection and try again.</Text>
++        <Pressable
++          accessibilityRole="button"
++          accessibilityLabel="Retry loading events"
++          onPress={() => refetch()}
++          style={({ pressed }) => [styles.button, { backgroundColor: colors.tint, opacity: pressed ? 0.7 : 1 }]}>
++          <Text style={styles.buttonText}>Retry</Text>
++        </Pressable>
++      </View>
++    );
++  }
++
++  // The iOS header is translucent. "automatic" lets iOS inset both the content and the refresh
++  // spinner below it; manual padding would leave the spinner hidden behind the header.
+   return (
+-    <View style={styles.container}>
+-      <Text style={styles.title}>Events</Text>
+-    </View>
++    <FlashList
++      data={data}
++      renderItem={renderItem}
++      keyExtractor={keyExtractor}
++      refreshing={isPullRefreshing}
++      onRefresh={onRefresh}
++      contentInsetAdjustmentBehavior="automatic"
++      contentContainerStyle={styles.listContent}
++      ListHeaderComponent={
++        isError ? (
++          <Text accessibilityRole="alert" style={[styles.banner, { color: colors.danger }]}>
++            Couldn’t refresh. Showing the last loaded events.
++          </Text>
++        ) : null
++      }
++      ListEmptyComponent={
++        <View style={styles.centered}>
++          <Text style={styles.title}>No events yet</Text>
++          <Text style={[styles.message, { color: colors.mutedText }]}>Pull down to check again.</Text>
++        </View>
++      }
++    />
+   );
+ }
+ 
+ const styles = StyleSheet.create({
+-  container: {
++  centered: {
+     flex: 1,
+     alignItems: 'center',
+     justifyContent: 'center',
++    padding: 24,
++    gap: 8,
+   },
+   title: {
+-    fontSize: 20,
+-    fontWeight: 'bold',
++    fontSize: 18,
++    fontWeight: '600',
++  },
++  message: {
++    fontSize: 15,
++    textAlign: 'center',
++  },
++  button: {
++    marginTop: 8,
++    minHeight: 44,
++    paddingHorizontal: 24,
++    borderRadius: 22,
++    justifyContent: 'center',
++  },
++  buttonText: {
++    color: '#fff',
++    fontWeight: '600',
++    fontSize: 16,
++  },
++  banner: {
++    paddingHorizontal: 16,
++    paddingVertical: 8,
++    fontSize: 14,
++  },
++  listContent: {
++    paddingVertical: 8,
+   },
+ });
+diff --git a/src/lib/queryClient.ts b/src/lib/queryClient.ts
+new file mode 100644
+index 0000000..0a262ef
+--- /dev/null
++++ b/src/lib/queryClient.ts
+@@ -0,0 +1,23 @@
++import { focusManager, QueryClient } from '@tanstack/react-query';
++import { AppState, type AppStateStatus, Platform } from 'react-native';
++
++export function createQueryClient(): QueryClient {
++  return new QueryClient({
++    defaultOptions: {
++      queries: {
++        // Availability changes, but not second to second.
++        staleTime: 60_000,
++        retry: 2,
++      },
++    },
++  });
++}
++
++/** React Native has no window focus: refetch stale queries when the app comes to the foreground. */
++export function bindQueryFocusToAppState(): () => void {
++  const onChange = (status: AppStateStatus) => {
++    if (Platform.OS !== 'web') focusManager.setFocused(status === 'active');
++  };
++  const subscription = AppState.addEventListener('change', onChange);
++  return () => subscription.remove();
++}
+diff --git a/src/test-utils/render.tsx b/src/test-utils/render.tsx
+new file mode 100644
+index 0000000..6d6c050
+--- /dev/null
++++ b/src/test-utils/render.tsx
+@@ -0,0 +1,15 @@
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { render } from '@testing-library/react-native';
++import type { ReactElement } from 'react';
++
++/** Renders with a fresh QueryClient: no retries or caching between tests. */
++export function renderWithClient(ui: ReactElement) {
++  const client = new QueryClient({
++    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
++  });
++  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
++}
++
++export function mockFetchResponse(body: unknown, status = 200) {
++  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
++}

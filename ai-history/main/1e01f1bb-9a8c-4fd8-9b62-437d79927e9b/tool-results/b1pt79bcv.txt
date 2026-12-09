@@ -1,0 +1,839 @@
+* main
++ task/detail
+  task/logic
+=== src/features/events/screens/EventDetailScreen.tsx
+     1	import * as Linking from 'expo-linking';
+     2	import { router, Stack, useLocalSearchParams } from 'expo-router';
+     3	import { useCallback, useMemo, useState } from 'react';
+     4	import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+     5	import { useSafeAreaInsets } from 'react-native-safe-area-context';
+     6	
+     7	import { Icon } from '@/components/Icon';
+     8	import { useThemeColors, useTypeColors } from '@/components/Themed';
+     9	import { buttonStyles, Radius, Space, Type, type ThemeColors } from '@/constants/Colors';
+    10	import { APP_LOCALE } from '@/constants/Locale';
+    11	
+    12	import { EventsPayloadError } from '../api/fetchEvents';
+    13	import { capacityView, type CapacityView } from '../components/capacityView';
+    14	import { FullEventSuggestion } from '../components/FullEventSuggestion';
+    15	import { StateView } from '../components/StateView';
+    16	import { TYPE_META, toTypeKey } from '../components/typeMeta';
+    17	import { useEvent } from '../hooks/useEvent';
+    18	import { useEvents } from '../hooks/useEvents';
+    19	import { useNow } from '../hooks/useNow';
+    20	import {
+    21	  buildEventShare,
+    22	  findSimilarEvents,
+    23	  formatLongDate,
+    24	  formatRelativeDay,
+    25	  formatTime,
+    26	  getEventPath,
+    27	  getShareMode,
+    28	  getStatus,
+    29	  type ShareMode,
+    30	} from '../logic';
+    31	import type { DiningEvent, EventStatus } from '../types';
+    32	
+    33	/** Up to this capacity the card draws one dot per seat; above it, a bar. */
+    34	const MAX_SEAT_DOTS = 12;
+    35	
+    36	export default function EventDetailScreen() {
+    37	  const c = useThemeColors();
+    38	  const { id } = useLocalSearchParams<{ id: string }>();
+    39	  const { data: event, error, isPending, isError, refetch } = useEvent(id);
+    40	
+    41	  if (isPending) {
+    42	    return (
+    43	      <View style={[styles.fill, { backgroundColor: c.background }]}>
+    44	        <Stack.Screen options={{ title: 'Event' }} />
+    45	        <StateView title="Loading event…">
+    46	          <ActivityIndicator accessibilityLabel="Loading event" color={c.textMuted} />
+    47	        </StateView>
+    48	      </View>
+    49	    );
+    50	  }
+    51	
+    52	  if (isError && event === undefined) {
+    53	    return (
+    54	      <View style={[styles.fill, { backgroundColor: c.background }]}>
+    55	        <Stack.Screen options={{ title: 'Event' }} />
+    56	        <StateView
+    57	          icon={{ name: 'wifi.slash', fallback: '⚠️', color: c.cancelled, background: c.cancelledSoft }}
+    58	          title="Couldn’t load this event"
+    59	          body={
+    60	            error instanceof EventsPayloadError
+    61	              ? 'Something went wrong on our side. Please try again later.'
+    62	              : 'Check your connection and try again.'
+    63	          }
+    64	          action={{ label: 'Retry', accessibilityLabel: 'Retry loading the event', onPress: () => refetch() }}
+    65	        />
+    66	      </View>
+    67	    );
+    68	  }
+    69	
+    70	  if (!event) {
+    71	    return (
+    72	      <View style={[styles.fill, { backgroundColor: c.background }]}>
+    73	        <Stack.Screen options={{ title: 'Event' }} />
+    74	        <StateView
+    75	          icon={{ name: 'link', fallback: '🔗', color: c.textMuted, background: c.surfaceAlt }}
+    76	          title="This event isn’t available"
+    77	          body="The link may be out of date, or the event was removed."
+    78	          action={{ label: 'Browse events', onPress: goBackToList }}
+    79	        />
+    80	      </View>
+    81	    );
+    82	  }
+    83	
+    84	  return <EventDetail event={event} />;
+    85	}
+    86	
+    87	function EventDetail({ event }: { event: DiningEvent }) {
+    88	  const c = useThemeColors();
+    89	  const insets = useSafeAreaInsets();
+    90	  // Same per-minute clock as the list: an open screen moves upcoming → live → past by itself.
+    91	  const now = useNow();
+    92	  const status = getStatus(event, now);
+    93	  const shareMode = getShareMode(event, now);
+    94	  // Same cache as the list (no extra request). Only a full event suggests others.
+    95	  const { data: events } = useEvents();
+    96	  const similar = useMemo(
+    97	    () =>
+    98	      shareMode === 'full' && events
+    99	        ? findSimilarEvents(events, { type: event.type, cityId: event.city.id, excludeId: event.id }, now)
+   100	        : [],
+   101	    [shareMode, events, event, now],
+   102	  );
+   103	  const showSimilar = useCallback(
+   104	    () =>
+   105	      router.push({
+   106	        pathname: '/similar',
+   107	        params: { type: event.type, cityId: String(event.city.id), exclude: event.id },
+   108	      }),
+   109	    [event],
+   110	  );
+   111	  // The action bar floats over the scroll view; its measured height keeps the last card clear of it.
+   112	  const [actionBarHeight, setActionBarHeight] = useState(0);
+   113	  const typeKey = toTypeKey(event.type);
+   114	  const meta = TYPE_META[typeKey];
+   115	  const typeColor = useTypeColors()[typeKey];
+   116	  const zone = event.city.timeZone;
+   117	
+   118	  const time = formatTime(event.startsAt, zone, APP_LOCALE);
+   119	  const deviceTime = formatTime(event.startsAt, null, APP_LOCALE);
+   120	  const relative = formatRelativeDay(event.startsAt, now, zone);
+   121	  // Only worth saying when the device clock reads differently from the city's.
+   122	  const relativeLine = zone !== null && deviceTime !== time ? `${relative} · ${deviceTime} your time` : relative;
+   123	
+   124	  const onShare = useCallback(async () => {
+   125	    // createURL gives `exp://…/--/event/<id>` in Expo Go and `timeleftevents://event/<id>` in a build.
+   126	    const { title, message } = buildEventShare(event, Linking.createURL(getEventPath(event.id)), APP_LOCALE);
+   127	    try {
+   128	      await Share.share({ title, message }, { dialogTitle: 'Share event', subject: title });
+   129	    } catch {
+   130	      // The share sheet failed to open. Nothing to recover; the user can try again.
+   131	    }
+   132	  }, [event]);
+   133	
+   134	  return (
+   135	    <View style={[styles.fill, { backgroundColor: c.background }]}>
+   136	      <Stack.Screen options={{ title: meta.label }} />
+   137	      <ScrollView
+   138	        contentInsetAdjustmentBehavior="automatic"
+   139	        contentContainerStyle={[
+   140	          styles.content,
+   141	          { paddingBottom: (shareMode ? actionBarHeight : insets.bottom) + Space.md },
+   142	        ]}>
+   143	        <StatusBanner status={status} startTime={time} />
+   144	
+   145	        <View style={styles.hero}>
+   146	          <View style={styles.typeRow}>
+   147	            <View style={[styles.typeTile, { backgroundColor: typeColor.tile }]}>
+   148	              <Icon name={meta.symbol} fallback={meta.fallback} size={20} color={typeColor.fg} />
+   149	            </View>
+   150	            <Text accessibilityRole="header" style={[Type.headline, { color: typeColor.fg }]}>
+   151	              {meta.label}
+   152	            </Text>
+   153	          </View>
+   154	          <Text style={[Type.title2, { color: c.text }]}>{formatLongDate(event.startsAt, zone, APP_LOCALE)}</Text>
+   155	          <View style={styles.timeRow}>
+   156	            <Text style={[Type.display, { color: c.text }, status === 'cancelled' && styles.strike]}>{time}</Text>
+   157	            <Text style={[Type.headline, styles.regular, { color: c.textMuted }]}>
+   158	              {zone !== null ? `${event.city.name} time` : 'your time'}
+   159	            </Text>
+   160	          </View>
+   161	          <Text style={[Type.subhead, { color: c.textMuted }]}>{relativeLine}</Text>
+   162	        </View>
+   163	
+   164	        <View style={[styles.card, styles.locationCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+   165	          <View style={[styles.pinCircle, { backgroundColor: c.surfaceAlt }]}>
+   166	            <Icon name="mappin.and.ellipse" fallback="📍" size={20} color={c.text} />
+   167	          </View>
+   168	          <View style={styles.fill}>
+   169	            <Text style={[Type.headline, { color: c.text }]}>{event.zone.name}</Text>
+   170	            <Text style={[Type.subhead, { color: c.textMuted }]}>
+   171	              {event.city.name}, {event.city.country}
+   172	            </Text>
+   173	          </View>
+   174	        </View>
+   175	
+   176	        {status !== 'cancelled' && <CapacityCard event={event} view={capacityView(c, status, event)} status={status} />}
+   177	      </ScrollView>
+   178	
+   179	      {/* Past and cancelled: nothing a friend could join, so no share. */}
+   180	      {shareMode && (
+   181	        <View
+   182	          onLayout={(e) => setActionBarHeight(e.nativeEvent.layout.height)}
+   183	          style={[
+   184	            styles.actionBar,
+   185	            { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + Space.sm },
+   186	          ]}>
+   187	          <FullEventSuggestion event={event} similar={similar} onPress={showSimilar} />
+   188	          {/* Future "Book": becomes the full-width accent button; Share moves to a 52×52 square on its left. */}
+   189	          <ShareButton
+   190	            mode={shareMode}
+   191	            accessibilityLabel={`Share ${meta.label} in ${event.city.name}`}
+   192	            onPress={onShare}
+   193	          />
+   194	        </View>
+   195	      )}
+   196	    </View>
+   197	  );
+   198	}
+   199	
+   200	/**
+   201	 * Accent (main action) when there are spots to share; neutral secondary style when the event is full,
+   202	 * so sharing a full event doesn't look like the thing to do.
+   203	 */
+   204	function ShareButton({
+   205	  mode,
+   206	  accessibilityLabel,
+   207	  onPress,
+   208	}: {
+   209	  mode: ShareMode;
+   210	  accessibilityLabel: string;
+   211	  onPress: () => void;
+   212	}) {
+   213	  const c = useThemeColors();
+   214	  const primary = mode === 'invite';
+   215	  const fg = primary ? c.onAccent : c.text;
+   216	  return (
+   217	    <Pressable
+   218	      accessibilityRole="button"
+   219	      accessibilityLabel={accessibilityLabel}
+   220	      onPress={onPress}
+   221	      style={({ pressed }) => [
+   222	        buttonStyles.primary,
+   223	        primary
+   224	          ? { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }
+   225	          : { backgroundColor: pressed ? c.pressed : c.surfaceAlt },
+   226	      ]}>
+   227	      <Icon name="square.and.arrow.up" fallback="↗" size={20} color={fg} />
+   228	      <Text style={[Type.headline, { color: fg }]}>Share event</Text>
+   229	    </Pressable>
+   230	  );
+   231	}
+   232	
+   233	/** Only when not upcoming (docs/design.md §7.1). Status in words, colour backs it up. */
+   234	function StatusBanner({ status, startTime }: { status: EventStatus; startTime: string }) {
+   235	  const c = useThemeColors();
+   236	  if (status === 'upcoming') return null;
+   237	
+   238	  const { bg, fg, label } = bannerStyle(c, status, startTime);
+   239	  return (
+   240	    <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: bg }]}>
+   241	      {status === 'live' && (
+   242	        // 4pt halo: the live colour at ~22% alpha (8-digit hex).
+   243	        <View style={[styles.liveHalo, { backgroundColor: `${fg}38` }]}>
+   244	          <View style={[styles.liveDot, { backgroundColor: fg }]} />
+   245	        </View>
+   246	      )}
+   247	      <Text style={[Type.subhead, styles.bold, styles.fill, { color: fg }]}>{label}</Text>
+   248	    </View>
+   249	  );
+   250	}
+   251	
+   252	function bannerStyle(c: ThemeColors, status: Exclude<EventStatus, 'upcoming'>, startTime: string) {
+   253	  switch (status) {
+   254	    case 'live':
+   255	      return { bg: c.liveSoft, fg: c.live, label: `Happening now · started at ${startTime}` };
+   256	    case 'past':
+   257	      return { bg: c.pastSoft, fg: c.past, label: 'This event has already happened' };
+   258	    case 'cancelled':
+   259	      return { bg: c.cancelledSoft, fg: c.cancelled, label: 'This event was cancelled' };
+   260	  }
+   261	}
+   262	
+   263	function CapacityCard({ event, view, status }: { event: DiningEvent; view: CapacityView; status: EventStatus }) {
+   264	  const c = useThemeColors();
+   265	  const { booked, capacity } = event;
+   266	  const known = booked !== null;
+   267	  const headline = !known ? `${capacity} seats` : status === 'past' ? `${booked} of ${capacity} joined` : `${booked} of ${capacity} booked`;
+   268	  // Past: the headline already says how many joined.
+   269	  const label = status === 'past' ? (known ? 'Finished' : view.label) : view.label;
+   270	
+   271	  return (
+   272	    <View style={[styles.card, styles.capacityCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+   273	      <View style={styles.capacityHeader}>
+   274	        <Text style={[Type.headline, Type.tabular, { color: c.text }]}>{headline}</Text>
+   275	        <Text style={[Type.subhead, styles.shrink, { color: view.color, fontWeight: view.weight }]}>{label}</Text>
+   276	      </View>
+   277	      {known &&
+   278	        (capacity <= MAX_SEAT_DOTS ? (
+   279	          <View
+   280	            accessible
+   281	            accessibilityLabel={`${booked} of ${capacity} seats booked`}
+   282	            style={styles.seats}>
+   283	            {Array.from({ length: capacity }, (_, i) => (
+   284	              <View
+   285	                key={i}
+   286	                style={[
+   287	                  styles.seat,
+   288	                  i < booked
+   289	                    ? { backgroundColor: view.fill, borderColor: view.fill }
+   290	                    : [styles.freeSeat, { borderColor: c.barNeutral }],
+   291	                ]}
+   292	              />
+   293	            ))}
+   294	          </View>
+   295	        ) : (
+   296	          <View style={[styles.track, { backgroundColor: c.track }]}>
+   297	            <View style={[styles.trackFill, { backgroundColor: view.fill, width: `${view.ratio * 100}%` }]} />
+   298	          </View>
+   299	        ))}
+   300	    </View>
+   301	  );
+   302	}
+   303	
+   304	/** A cold deep link has the list anchored underneath (see `unstable_settings` in the root layout). */
+   305	function goBackToList() {
+   306	  if (router.canGoBack()) router.back();
+   307	  else router.replace('/');
+   308	}
+   309	
+   310	const styles = StyleSheet.create({
+   311	  fill: { flex: 1 },
+   312	  shrink: { flexShrink: 1, textAlign: 'right' },
+   313	  bold: { fontWeight: '600' },
+   314	  regular: { fontWeight: '500' },
+   315	  strike: { textDecorationLine: 'line-through' },
+   316	  content: { paddingHorizontal: Space.md, paddingTop: Space.md, gap: Space.sm },
+   317	  banner: {
+   318	    paddingVertical: Space.sm,
+   319	    paddingHorizontal: 14,
+   320	    borderRadius: Radius.lg,
+   321	    flexDirection: 'row',
+   322	    alignItems: 'center',
+   323	    gap: 10,
+   324	  },
+   325	  liveHalo: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+   326	  liveDot: { width: 10, height: 10, borderRadius: 5 },
+   327	  hero: { paddingHorizontal: 4, gap: 4, marginVertical: Space.xs },
+   328	  typeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: Space.sm },
+   329	  typeTile: { width: 36, height: 36, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
+   330	  timeRow: { flexDirection: 'row', alignItems: 'baseline', gap: Space.xs },
+   331	  card: { borderWidth: 1, borderRadius: Radius.card, padding: Space.md },
+   332	  locationCard: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+   333	  pinCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+   334	  capacityCard: { gap: 14 },
+   335	  capacityHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: Space.sm },
+   336	  seats: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
+   337	  seat: { width: 28, height: 28, borderRadius: 14, borderWidth: 2 },
+   338	  freeSeat: { borderStyle: 'dashed' },
+   339	  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
+   340	  trackFill: { height: 8, borderRadius: 4 },
+   341	  actionBar: {
+   342	    position: 'absolute',
+   343	    left: 0,
+   344	    right: 0,
+   345	    bottom: 0,
+   346	    gap: Space.sm,
+   347	    paddingHorizontal: Space.md,
+   348	    paddingTop: Space.sm,
+   349	    borderTopWidth: StyleSheet.hairlineWidth,
+   350	  },
+   351	});
+=== src/features/events/screens/SimilarEventsScreen.tsx
+     1	import { FlashList, type ListRenderItem } from '@shopify/flash-list';
+     2	import { router, Stack, useLocalSearchParams } from 'expo-router';
+     3	import { useMemo } from 'react';
+     4	import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+     5	import { useSafeAreaInsets } from 'react-native-safe-area-context';
+     6	
+     7	import { Icon } from '@/components/Icon';
+     8	import { useThemeColors, useTypeColors } from '@/components/Themed';
+     9	import { Layout, Space, Type } from '@/constants/Colors';
+    10	
+    11	import { EventsPayloadError } from '../api/fetchEvents';
+    12	import { EventCard } from '../components/EventCard';
+    13	import { StateView } from '../components/StateView';
+    14	import { TYPE_META, toTypeKey } from '../components/typeMeta';
+    15	import { useEvents } from '../hooks/useEvents';
+    16	import { useNow } from '../hooks/useNow';
+    17	import { findSimilarEvents, getStatus } from '../logic';
+    18	import type { DiningEvent, EventStatus } from '../types';
+    19	
+    20	interface Row {
+    21	  event: DiningEvent;
+    22	  status: EventStatus;
+    23	}
+    24	
+    25	const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id } });
+    26	const renderItem: ListRenderItem<Row> = ({ item }) => (
+    27	  <EventCard event={item.event} status={item.status} onPress={openEvent} />
+    28	);
+    29	const keyExtractor = (item: Row) => item.event.id;
+    30	const Separator = () => <View style={styles.separator} />;
+    31	
+    32	/**
+    33	 * Same type, same city, still upcoming and not full: where a full event sends people.
+    34	 * Params come from the URL, so `/similar?type=dinner&cityId=4` also works as a link.
+    35	 */
+    36	export default function SimilarEventsScreen() {
+    37	  const c = useThemeColors();
+    38	  const insets = useSafeAreaInsets();
+    39	  const now = useNow();
+    40	  const params = useLocalSearchParams<{ type?: string; cityId?: string; exclude?: string }>();
+    41	  const type = params.type ?? '';
+    42	  const cityId = Number(params.cityId);
+    43	  const { data, error, isPending, isError, refetch } = useEvents();
+    44	
+    45	  const typeKey = toTypeKey(type);
+    46	  const meta = TYPE_META[typeKey];
+    47	  const typeColor = useTypeColors()[typeKey];
+    48	  const cityName = data?.find((e) => e.city.id === cityId)?.city.name;
+    49	
+    50	  const rows = useMemo<Row[]>(() => {
+    51	    if (!data) return [];
+    52	    return findSimilarEvents(data, { type, cityId, excludeId: params.exclude }, now).map((event) => ({
+    53	      event,
+    54	      status: getStatus(event, now),
+    55	    }));
+    56	  }, [data, type, cityId, params.exclude, now]);
+    57	
+    58	  const title = cityName ? `${meta.plural} in ${cityName}` : meta.plural;
+    59	  const screenOptions = <Stack.Screen options={{ title }} />;
+    60	
+    61	  if (isPending) {
+    62	    return (
+    63	      <View style={[styles.fill, { backgroundColor: c.background }]}>
+    64	        {screenOptions}
+    65	        <StateView title="Loading events…">
+    66	          <ActivityIndicator accessibilityLabel="Loading events" color={c.textMuted} />
+    67	        </StateView>
+    68	      </View>
+    69	    );
+    70	  }
+    71	
+    72	  if (isError && !data) {
+    73	    return (
+    74	      <View style={[styles.fill, { backgroundColor: c.background }]}>
+    75	        {screenOptions}
+    76	        <StateView
+    77	          icon={{ name: 'wifi.slash', fallback: '⚠️', color: c.cancelled, background: c.cancelledSoft }}
+    78	          title="Couldn’t load events"
+    79	          body={
+    80	            error instanceof EventsPayloadError
+    81	              ? 'Something went wrong on our side. Please try again later.'
+    82	              : 'Check your connection and try again.'
+    83	          }
+    84	          action={{ label: 'Retry', accessibilityLabel: 'Retry loading events', onPress: () => refetch() }}
+    85	        />
+    86	      </View>
+    87	    );
+    88	  }
+    89	
+    90	  const plural = meta.plural.toLowerCase();
+    91	  const countLine = `${rows.length} ${rows.length === 1 ? meta.label.toLowerCase() : plural} · soonest first`;
+    92	
+    93	  return (
+    94	    <>
+    95	      {screenOptions}
+    96	      <FlashList
+    97	        data={rows}
+    98	        renderItem={renderItem}
+    99	        keyExtractor={keyExtractor}
+   100	        ItemSeparatorComponent={Separator}
+   101	        contentInsetAdjustmentBehavior="automatic"
+   102	        style={{ backgroundColor: c.background }}
+   103	        contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + Space.xl }]}
+   104	        ListEmptyComponentStyle={styles.fill}
+   105	        ListHeaderComponent={
+   106	          <View>
+   107	            {/* What this list is, not controls: the criteria come from the full event. */}
+   108	            <View style={styles.tags}>
+   109	              <View style={[styles.tag, { backgroundColor: typeColor.tile }]}>
+   110	                <Icon name={meta.symbol} fallback={meta.fallback} size={16} color={typeColor.fg} />
+   111	                <Text style={[Type.chip, styles.bold, { color: typeColor.fg }]}>{meta.label}</Text>
+   112	              </View>
+   113	              {cityName && (
+   114	                <View style={[styles.tag, { backgroundColor: c.surfaceAlt }]}>
+   115	                  <Icon name="mappin" fallback="📍" size={16} color={c.accent} />
+   116	                  <Text style={[Type.chip, styles.bold, { color: c.text }]}>{cityName}</Text>
+   117	                </View>
+   118	              )}
+   119	              <View style={[styles.tag, { backgroundColor: c.surfaceAlt }]}>
+   120	                <Text style={[Type.chip, styles.bold, { color: c.text }]}>Spots left</Text>
+   121	              </View>
+   122	            </View>
+   123	            <Text style={[Type.footnote, styles.countLine, { color: c.textMuted }]}>{countLine}</Text>
+   124	          </View>
+   125	        }
+   126	        ListEmptyComponent={
+   127	          <StateView
+   128	            icon={{ name: meta.symbol, fallback: meta.fallback, color: typeColor.fg, background: typeColor.tile }}
+   129	            title={cityName ? `No other ${plural} in ${cityName} yet` : `No other ${plural} yet`}
+   130	            body="New events are added all the time. Have a look at the rest of the list."
+   131	            action={{ label: 'Browse events', onPress: () => router.dismissTo('/') }}
+   132	          />
+   133	        }
+   134	      />
+   135	    </>
+   136	  );
+   137	}
+   138	
+   139	const styles = StyleSheet.create({
+   140	  fill: { flex: 1 },
+   141	  bold: { fontWeight: '600' },
+   142	  listContent: { flexGrow: 1, paddingHorizontal: Space.md, paddingTop: Space.xs },
+   143	  separator: { height: Layout.cardGap },
+   144	  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs },
+   145	  tag: { height: 36, borderRadius: 18, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
+   146	  countLine: { paddingTop: Space.md, paddingBottom: Space.sm },
+   147	});
+=== src/features/events/components/FullEventSuggestion.tsx
+     1	import { Pressable, StyleSheet, Text, View } from 'react-native';
+     2	
+     3	import { Icon } from '@/components/Icon';
+     4	import { useThemeColors, useTypeColors } from '@/components/Themed';
+     5	import { Radius, Space, Type } from '@/constants/Colors';
+     6	import { APP_LOCALE } from '@/constants/Locale';
+     7	
+     8	import { getEventDateParts } from '../logic';
+     9	import type { DiningEvent } from '../types';
+    10	import { TYPE_META, toTypeKey } from './typeMeta';
+    11	
+    12	interface FullEventSuggestionProps {
+    13	  /** The full event. */
+    14	  event: DiningEvent;
+    15	  /** Its alternatives, soonest first (findSimilarEvents). Not rendered when empty. */
+    16	  similar: readonly DiningEvent[];
+    17	  onPress: () => void;
+    18	}
+    19	
+    20	/** "This one is full · 6 other dinners in Madrid · Next: Sat 13 Feb at 20:30 →". Becomes the main action. */
+    21	export function FullEventSuggestion({ event, similar, onPress }: FullEventSuggestionProps) {
+    22	  const c = useThemeColors();
+    23	  const typeKey = toTypeKey(event.type);
+    24	  const meta = TYPE_META[typeKey];
+    25	  const typeColor = useTypeColors()[typeKey];
+    26	  const [next] = similar;
+    27	  if (!next) return null;
+    28	
+    29	  const kind = (similar.length === 1 ? meta.label : meta.plural).toLowerCase();
+    30	  const title = `${similar.length} other ${kind} in ${event.city.name}`;
+    31	  const d = getEventDateParts(next.startsAt, next.city.timeZone, APP_LOCALE);
+    32	  const nextLine = `Next: ${d.weekday} ${d.day} ${d.month} at ${d.time}`;
+    33	
+    34	  return (
+    35	    <Pressable
+    36	      accessibilityRole="button"
+    37	      accessibilityLabel={`This one is full. ${title}. ${nextLine}. Show them`}
+    38	      onPress={onPress}
+    39	      style={({ pressed }) => [styles.card, { backgroundColor: typeColor.tile, opacity: pressed ? 0.85 : 1 }]}>
+    40	      <View style={styles.text}>
+    41	        <Text style={[Type.footnote, { color: typeColor.fg }]}>This one is full</Text>
+    42	        <Text numberOfLines={1} style={[Type.headline, { color: c.text }]}>
+    43	          {title}
+    44	        </Text>
+    45	        <Text numberOfLines={1} style={[Type.subhead, { color: c.textMuted }]}>
+    46	          {nextLine}
+    47	        </Text>
+    48	      </View>
+    49	      <View style={[styles.arrow, { backgroundColor: c.accent }]}>
+    50	        <Icon name="arrow.right" fallback="→" size={20} color={c.onAccent} />
+    51	      </View>
+    52	    </Pressable>
+    53	  );
+    54	}
+    55	
+    56	const styles = StyleSheet.create({
+    57	  card: {
+    58	    borderRadius: Radius.lg,
+    59	    paddingVertical: Space.sm,
+    60	    paddingLeft: Space.md,
+    61	    paddingRight: Space.sm,
+    62	    flexDirection: 'row',
+    63	    alignItems: 'center',
+    64	    gap: Space.sm,
+    65	  },
+    66	  text: { flex: 1, minWidth: 0, gap: 2 },
+    67	  arrow: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+    68	});
+=== src/features/events/components/StatusChips.tsx
+     1	import { memo } from 'react';
+     2	import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+     3	
+     4	import { Icon } from '@/components/Icon';
+     5	import { useThemeColors } from '@/components/Themed';
+     6	import { Layout, Space, Type } from '@/constants/Colors';
+     7	
+     8	import { EVENT_STATUSES, type EventStatus, type StatusCounts } from '../types';
+     9	
+    10	const LABELS: Record<EventStatus, string> = {
+    11	  upcoming: 'Upcoming',
+    12	  live: 'Live',
+    13	  past: 'Past',
+    14	  cancelled: 'Cancelled',
+    15	};
+    16	
+    17	interface StatusChipsProps {
+    18	  /** `[]` = All. */
+    19	  selected: readonly EventStatus[];
+    20	  /** Counts before the status filter, so every chip says what tapping it would show. */
+    21	  counts: StatusCounts;
+    22	  onSelectAll: () => void;
+    23	  onToggle: (status: EventStatus) => void;
+    24	}
+    25	
+    26	/** Status summary and filter in one row (docs/design.md §2.4). */
+    27	export const StatusChips = memo(function StatusChips({ selected, counts, onSelectAll, onToggle }: StatusChipsProps) {
+    28	  return (
+    29	    <ScrollView
+    30	      horizontal
+    31	      showsHorizontalScrollIndicator={false}
+    32	      keyboardShouldPersistTaps="handled"
+    33	      style={styles.scroll}
+    34	      contentContainerStyle={styles.row}>
+    35	      <Chip label="All" count={counts.total} selected={selected.length === 0} onPress={onSelectAll} />
+    36	      {EVENT_STATUSES.map((status) => (
+    37	        <Chip
+    38	          key={status}
+    39	          label={LABELS[status]}
+    40	          count={counts[status]}
+    41	          selected={selected.includes(status)}
+    42	          live={status === 'live'}
+    43	          onPress={() => onToggle(status)}
+    44	        />
+    45	      ))}
+    46	    </ScrollView>
+    47	  );
+    48	});
+    49	
+    50	interface ChipProps {
+    51	  label: string;
+    52	  count: number;
+    53	  selected: boolean;
+    54	  live?: boolean;
+    55	  onPress: () => void;
+    56	}
+    57	
+    58	function Chip({ label, count, selected, live = false, onPress }: ChipProps) {
+    59	  const c = useThemeColors();
+    60	  return (
+    61	    <Pressable
+    62	      accessibilityRole="button"
+    63	      accessibilityLabel={`${label}, ${count} ${count === 1 ? 'event' : 'events'}`}
+    64	      accessibilityState={{ selected }}
+    65	      hitSlop={Layout.hitSlop}
+    66	      onPress={onPress}
+    67	      style={({ pressed }) => [
+    68	        styles.chip,
+    69	        selected && styles.chipWithCheck,
+    70	        selected
+    71	          ? { backgroundColor: c.selectedFill, borderColor: c.selectedFill }
+    72	          : { backgroundColor: pressed ? c.pressed : c.surface, borderColor: c.border },
+    73	      ]}>
+    74	      {selected && <Icon name="checkmark" fallback="✓" size={14} color={c.onSelected} />}
+    75	      {live && <View style={[styles.liveDot, { backgroundColor: selected ? c.liveDotOnSelected : c.live }]} />}
+    76	      <Text style={[Type.chip, { color: selected ? c.onSelected : c.text }, selected && styles.selectedLabel]}>
+    77	        {label}
+    78	      </Text>
+    79	      <Text style={[Type.chip, Type.tabular, styles.count, { color: selected ? c.onSelectedMuted : c.textMuted }]}>
+    80	        {count}
+    81	      </Text>
+    82	    </Pressable>
+    83	  );
+    84	}
+    85	
+    86	const styles = StyleSheet.create({
+    87	  scroll: { flexGrow: 0, marginTop: Space.sm },
+    88	  row: { paddingHorizontal: Space.md, gap: Space.xs },
+    89	  chip: {
+    90	    height: 36,
+    91	    paddingHorizontal: 14,
+    92	    borderRadius: 18,
+    93	    borderWidth: 1,
+    94	    flexDirection: 'row',
+    95	    alignItems: 'center',
+    96	    gap: 6,
+    97	  },
+    98	  chipWithCheck: { paddingLeft: 10 },
+    99	  liveDot: { width: 8, height: 8, borderRadius: 4 },
+   100	  selectedLabel: { fontWeight: '600' },
+   101	  count: { fontWeight: '600' },
+   102	});
+=== src/features/events/components/FilterSortRow.tsx
+     1	import { Pressable, StyleSheet, Text, View } from 'react-native';
+     2	
+     3	import { Icon } from '@/components/Icon';
+     4	import { useThemeColors } from '@/components/Themed';
+     5	import { Space, Type } from '@/constants/Colors';
+     6	
+     7	import type { SortKey } from '../types';
+     8	
+     9	const SORT_LABELS: Record<SortKey, string> = {
+    10	  date: 'Soonest',
+    11	  spotsLeft: 'Most spots',
+    12	  popularity: 'Most popular',
+    13	};
+    14	
+    15	interface FilterSortRowProps {
+    16	  activeFilters: number;
+    17	  sort: SortKey;
+    18	  /** Both buttons open the filter sheet (sort is its first section). */
+    19	  onOpenSheet: () => void;
+    20	}
+    21	
+    22	/** "Filters" with an active-group badge on the left, current sort on the right (docs/design.md §2.5). */
+    23	export function FilterSortRow({ activeFilters, sort, onOpenSheet }: FilterSortRowProps) {
+    24	  const c = useThemeColors();
+    25	  return (
+    26	    <View style={styles.row}>
+    27	      <Pressable
+    28	        accessibilityRole="button"
+    29	        accessibilityLabel={activeFilters > 0 ? `Filters, ${activeFilters} active` : 'Filters'}
+    30	        hitSlop={4}
+    31	        onPress={onOpenSheet}
+    32	        style={({ pressed }) => [
+    33	          styles.filterButton,
+    34	          activeFilters > 0 && styles.filterButtonWithBadge,
+    35	          { backgroundColor: pressed ? c.pressed : c.surface, borderColor: c.border },
+    36	        ]}>
+    37	        <Icon name="slider.horizontal.3" fallback="⚙︎" size={16} color={c.text} />
+    38	        <Text style={[Type.chip, styles.bold, { color: c.text }]}>Filters</Text>
+    39	        {activeFilters > 0 && (
+    40	          <View style={[styles.badge, { backgroundColor: c.accent }]}>
+    41	            <Text style={[Type.badge, styles.badgeText, { color: c.onAccent }]}>{activeFilters}</Text>
+    42	          </View>
+    43	        )}
+    44	      </Pressable>
+    45	
+    46	      <Pressable
+    47	        accessibilityRole="button"
+    48	        accessibilityLabel={`Sort: ${SORT_LABELS[sort]}. Change sort`}
+    49	        hitSlop={8}
+    50	        onPress={onOpenSheet}
+    51	        style={styles.sortButton}>
+    52	        <Text style={[Type.chip, { color: c.textMuted }]}>Sort:</Text>
+    53	        <Text style={[Type.chip, styles.bold, { color: c.text }]}>{SORT_LABELS[sort]}</Text>
+    54	        <Icon name="chevron.down" fallback="⌄" size={14} color={c.textMuted} />
+    55	      </Pressable>
+    56	    </View>
+    57	  );
+    58	}
+    59	
+    60	const styles = StyleSheet.create({
+    61	  row: {
+    62	    marginTop: Space.sm,
+    63	    paddingHorizontal: Space.md,
+    64	    flexDirection: 'row',
+    65	    alignItems: 'center',
+    66	    justifyContent: 'space-between',
+    67	  },
+    68	  filterButton: {
+    69	    height: 36,
+    70	    borderRadius: 18,
+    71	    borderWidth: 1,
+    72	    paddingLeft: Space.sm,
+    73	    paddingRight: 14,
+    74	    flexDirection: 'row',
+    75	    alignItems: 'center',
+    76	    gap: Space.xs,
+    77	  },
+    78	  filterButtonWithBadge: { paddingRight: Space.xs },
+    79	  badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    80	  badgeText: { lineHeight: 20 },
+    81	  sortButton: { height: 36, flexDirection: 'row', alignItems: 'center', gap: 4 },
+    82	  bold: { fontWeight: '600' },
+    83	});
+=== src/features/events/components/StateView.tsx
+     1	import type { ReactNode } from 'react';
+     2	import { Pressable, StyleSheet, Text, View } from 'react-native';
+     3	
+     4	import { Icon, type SymbolName } from '@/components/Icon';
+     5	import { useThemeColors } from '@/components/Themed';
+     6	import { buttonStyles, Type } from '@/constants/Colors';
+     7	
+     8	export interface StateAction {
+     9	  label: string;
+    10	  accessibilityLabel?: string;
+    11	  onPress: () => void;
+    12	}
+    13	
+    14	interface StateViewProps {
+    15	  icon?: { name: SymbolName; fallback: string; color: string; background: string };
+    16	  title: string;
+    17	  body?: string;
+    18	  action?: StateAction;
+    19	  /** A secondary text button under the main action. */
+    20	  secondaryAction?: StateAction;
+    21	  children?: ReactNode;
+    22	}
+    23	
+    24	/** Centred list state (docs/design.md §6): icon circle, title, body, optional actions. */
+    25	export function StateView({ icon, title, body, action, secondaryAction, children }: StateViewProps) {
+    26	  const c = useThemeColors();
+    27	  return (
+    28	    <View style={styles.container}>
+    29	      {icon && (
+    30	        <View style={[styles.iconCircle, { backgroundColor: icon.background }]}>
+    31	          <Icon name={icon.name} fallback={icon.fallback} size={28} color={icon.color} />
+    32	        </View>
+    33	      )}
+    34	      {children}
+    35	      <Text accessibilityRole="header" style={[Type.stateTitle, styles.center, { color: c.text }]}>
+    36	        {title}
+    37	      </Text>
+    38	      {body ? <Text style={[Type.subhead, styles.center, { color: c.textMuted }]}>{body}</Text> : null}
+    39	      {action && (
+    40	        <Pressable
+    41	          accessibilityRole="button"
+    42	          accessibilityLabel={action.accessibilityLabel ?? action.label}
+    43	          onPress={action.onPress}
+    44	          style={({ pressed }) => [
+    45	            buttonStyles.compact,
+    46	            styles.action,
+    47	            { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 },
+    48	          ]}>
+    49	          <Text style={[Type.headline, { color: c.onAccent }]}>{action.label}</Text>
+    50	        </Pressable>
+    51	      )}
+    52	      {secondaryAction && (
+    53	        <Pressable
+    54	          accessibilityRole="button"
+    55	          accessibilityLabel={secondaryAction.accessibilityLabel ?? secondaryAction.label}
+    56	          onPress={secondaryAction.onPress}
+    57	          style={styles.textButton}>
+    58	          <Text style={[Type.headline, { color: c.accent }]}>{secondaryAction.label}</Text>
+    59	        </Pressable>
+    60	      )}
+    61	    </View>
+    62	  );
+    63	}
+    64	
+    65	const styles = StyleSheet.create({
+    66	  container: {
+    67	    flex: 1,
+    68	    alignItems: 'center',
+    69	    justifyContent: 'center',
+    70	    gap: 8,
+    71	    paddingHorizontal: 40,
+    72	    paddingTop: 40,
+    73	    paddingBottom: 80,
+    74	  },
+    75	  iconCircle: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+    76	  center: { textAlign: 'center' },
+    77	  action: { marginTop: 16 },
+    78	  textButton: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
+    79	});
