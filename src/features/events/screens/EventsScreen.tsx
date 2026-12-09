@@ -134,16 +134,17 @@ export default function EventsScreen() {
     },
     [setSort, track],
   );
-  // Length only: the search text itself may contain personal data.
+  // Length only: the search text itself may contain personal data. Both values come from the deferred
+  // query, so a fast submit never pairs the new text with the previous text's results.
   const onSearchSubmit = useCallback(
     () =>
       track({
         name: 'TML_search_submit',
         elementId: 'search_field',
         relatedEventId: null,
-        props: { queryLength: query.search.trim().length, resultCount: rows.length },
+        props: { queryLength: deferredQuery.search.trim().length, resultCount: rows.length },
       }),
-    [query.search, rows.length, track],
+    [deferredQuery.search, rows.length, track],
   );
   const openCityPicker = useCallback(() => setCityPickerOpen(true), []);
   const closeCityPicker = useCallback(() => setCityPickerOpen(false), []);

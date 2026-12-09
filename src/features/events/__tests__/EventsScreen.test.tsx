@@ -169,6 +169,24 @@ describe('EventsScreen', () => {
     ]);
   });
 
+  it('tracks a search submit with the query length and its result count, never the text', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    const { analytics } = await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    const input = screen.getByLabelText('Search events');
+    await userEvent.type(input, 'paris');
+    await screen.findByText('1 event');
+    await fireEvent(input, 'submitEditing');
+
+    expect(nonImpressions(analytics)).toContainEqual([
+      'TML_search_submit',
+      'search_field',
+      null,
+      { queryLength: 5, resultCount: 1 },
+    ]);
+  });
+
   it('tracks the list view, a status chip, the filter sheet apply and a sort pick', async () => {
     fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
     const { analytics } = await renderWithClient(<EventsScreen />);
