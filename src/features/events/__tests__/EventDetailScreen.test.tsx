@@ -338,6 +338,25 @@ describe('EventDetailScreen', () => {
       expect(screen.queryByText('This one is full')).not.toBeOnTheScreen();
     });
 
+    it('a link with a capitalised type still finds the alternatives', async () => {
+      await renderRouter(routes, { initialUrl: '/similar?type=%20Brunch%20&cityId=4&exclude=evt_4' });
+
+      expect(await screen.findByText('2 brunches · soonest first')).toBeOnTheScreen();
+    });
+
+    it.each([
+      ['no city id', '/similar?type=brunch'],
+      ['a non-numeric city id', '/similar?type=brunch&cityId=madrid'],
+      ['no type', '/similar?cityId=4'],
+    ])('a link with %s says it is not available, with a way back', async (_, url) => {
+      await renderRouter(routes, { initialUrl: url });
+
+      expect(await screen.findByText('This list isn’t available')).toBeOnTheScreen();
+      expect(screen.queryByText(/No other/)).not.toBeOnTheScreen();
+      await userEvent.press(screen.getByRole('button', { name: 'Browse events' }));
+      expect(screen).toHavePathname('/');
+    });
+
     it('the alternatives list says so when there are none', async () => {
       await renderRouter(routes, { initialUrl: '/similar?type=drink&cityId=11&exclude=evt_9' });
 

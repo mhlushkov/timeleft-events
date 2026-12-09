@@ -42,8 +42,10 @@ export default function SimilarEventsScreen() {
   const insets = useSafeAreaInsets();
   const now = useNow();
   const params = useLocalSearchParams<{ type?: string; cityId?: string; exclude?: string }>();
-  const type = params.type ?? '';
-  const cityId = Number(params.cityId);
+  // A link can carry anything: match parseEvents' type normalisation, and require a numeric city id.
+  const type = (params.type ?? '').trim().toLowerCase();
+  const cityId = /^\d+$/.test(params.cityId ?? '') ? Number(params.cityId) : null;
+  const isValidLink = type !== '' && cityId !== null;
   const { data, error, isPending, isError, refetch } = useEvents();
   const impressions = useImpressionTracking(CARD_TRACKING, rowEventId);
 
@@ -53,7 +55,7 @@ export default function SimilarEventsScreen() {
   const cityName = data?.find((e) => e.city.id === cityId)?.city.name;
 
   const rows = useMemo<Row[]>(() => {
-    if (!data) return [];
+    if (!data || cityId === null) return [];
     return findSimilarEvents(data, { type, cityId, excludeId: params.exclude }, now).map((event) => ({
       event,
       status: getStatus(event, now),
@@ -62,7 +64,7 @@ export default function SimilarEventsScreen() {
 
   // Related to the full event that led here (null when opened as a plain link).
   useTrackOnce(
-    data
+    data && isValidLink
       ? {
           name: 'TML_similar_list_view',
           elementId: 'similar_list',
@@ -74,6 +76,21 @@ export default function SimilarEventsScreen() {
 
   const title = cityName ? `${meta.plural} in ${cityName}` : meta.plural;
   const screenOptions = <Stack.Screen options={{ title }} />;
+
+  // Same idea as an unknown id on the detail screen: say the link is broken instead of "no events".
+  if (!isValidLink) {
+    return (
+      <View style={[styles.fill, { backgroundColor: c.background }]}>
+        <Stack.Screen options={{ title: 'Similar events' }} />
+        <StateView
+          icon={{ name: 'link', fallback: '🔗', color: c.textMuted, background: c.surfaceAlt }}
+          title="This list isn’t available"
+          body="The link is incomplete or out of date."
+          action={{ label: 'Browse events', onPress: () => router.dismissTo('/') }}
+        />
+      </View>
+    );
+  }
 
   if (isPending) {
     return (
