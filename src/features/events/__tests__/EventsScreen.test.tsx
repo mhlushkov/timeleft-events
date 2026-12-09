@@ -1,4 +1,7 @@
-import { screen, userEvent } from '@testing-library/react-native';
+import { onlineManager } from '@tanstack/react-query';
+import { act, screen, userEvent } from '@testing-library/react-native';
+
+import { APP_LOCALE } from '@/constants/Locale';
 
 import { mockFetchResponse, renderWithClient } from '@/test-utils/render';
 
@@ -58,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  onlineManager.setOnline(true);
 });
 
 describe('EventsScreen', () => {
@@ -126,5 +130,45 @@ describe('EventsScreen', () => {
     await renderWithClient(<EventsScreen />);
 
     expect(await screen.findByText('No events yet')).toBeOnTheScreen();
+  });
+
+  it('offline with cached events: says so with the load time, then reloads by itself on reconnect', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
+
+    await act(async () => onlineManager.setOnline(false));
+
+    // Load time in the device zone, 24h, so compute it the way the app does.
+    const loadedAt = new Intl.DateTimeFormat(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(NOW);
+    expect(screen.getByText(`You’re offline. Showing events from ${loadedAt}`)).toBeOnTheScreen();
+    expect(screen.getByText('Dinner')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Retry updating events' })).not.toBeOnTheScreen();
+
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await act(async () => onlineManager.setOnline(true));
+
+    expect(screen.queryByText(/You’re offline/)).not.toBeOnTheScreen();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('online but the refresh failed: keeps the events and offers a retry', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    const { client } = await renderWithClient(<EventsScreen />);
+    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
+
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(null, 503));
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText('Couldn’t update events')).toBeOnTheScreen();
+    expect(screen.getByText('Dinner')).toBeOnTheScreen();
+    expect(screen.queryByText(/You’re offline/)).not.toBeOnTheScreen();
+
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await userEvent.press(screen.getByRole('button', { name: 'Retry updating events' }));
+
+    expect(await screen.findByText('Dinner')).toBeOnTheScreen();
+    expect(screen.queryByText('Couldn’t update events')).not.toBeOnTheScreen();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

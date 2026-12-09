@@ -8,5 +8,7 @@ export function useEvents() {
   return useQuery({
     queryKey: eventsQueryKey,
     queryFn: ({ signal }) => fetchEvents(signal),
+    // Back online: reload even if the cached list is still within staleTime.
+    refetchOnReconnect: 'always',
   });
 }

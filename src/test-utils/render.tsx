@@ -8,16 +8,20 @@ const SAFE_AREA = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 
-/** Renders with a fresh QueryClient (no retries or caching between tests) and fixed safe-area insets. */
-export function renderWithClient(ui: ReactElement) {
+/**
+ * Renders with a fresh QueryClient (no retries or caching between tests) and fixed safe-area insets.
+ * Network mode matches the app (`createQueryClient`). Returns the client so tests can trigger refetches.
+ */
+export async function renderWithClient(ui: ReactElement) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    defaultOptions: { queries: { retry: false, gcTime: Infinity, networkMode: 'always' } },
   });
-  return render(
+  const result = await render(
     <SafeAreaProvider initialMetrics={SAFE_AREA}>
       <QueryClientProvider client={client}>{ui}</QueryClientProvider>
     </SafeAreaProvider>,
   );
+  return { ...result, client };
 }
 
 export function mockFetchResponse(body: unknown, status = 200) {

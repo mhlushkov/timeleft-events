@@ -1,3 +1,5 @@
+import { onlineManager } from '@tanstack/react-query';
+
 import { EventsPayloadError, EventsRequestError } from '@/features/events/api/fetchEvents';
 
 import { shouldRetry } from '../queryClient';
@@ -15,5 +17,14 @@ describe('shouldRetry', () => {
   it('treats unknown thrown values as retryable', () => {
     expect(shouldRetry(0, null)).toBe(true);
     expect(shouldRetry(0, 'boom')).toBe(true);
+  });
+
+  it('does not retry while offline', () => {
+    onlineManager.setOnline(false);
+    try {
+      expect(shouldRetry(0, new EventsRequestError(503))).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

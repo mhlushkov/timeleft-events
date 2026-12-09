@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { useThemeColors } from '@/components/Themed';
 import { Layout, Radius, Space, Type } from '@/constants/Colors';
+import { APP_LOCALE } from '@/constants/Locale';
+import { useIsOnline } from '@/lib/network';
 
 import { EventsPayloadError } from '../api/fetchEvents';
 import { EventCard } from '../components/EventCard';
@@ -29,7 +31,8 @@ export default function EventsScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const now = useNow();
-  const { data, error, isPending, isError, refetch } = useEvents();
+  const isOnline = useIsOnline();
+  const { data, dataUpdatedAt, error, isPending, isError, isFetching, refetch } = useEvents();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
   // Default view: upcoming + live, soonest first, all cities. Status is computed once per row
@@ -94,7 +97,13 @@ export default function EventsScreen() {
       style={{ backgroundColor: c.background }}
       contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + Space.xl }]}
       ListEmptyComponentStyle={styles.fill}
-      ListHeaderComponent={isError ? <StaleBanner onRetry={() => refetch()} /> : null}
+      ListHeaderComponent={
+        !isOnline ? (
+          <OfflineBanner updatedAt={dataUpdatedAt} />
+        ) : isError && !isFetching ? (
+          <RefreshFailedBanner onRetry={() => refetch()} />
+        ) : null
+      }
       ListHeaderComponentStyle={styles.header}
       ListEmptyComponent={
         <StateView
@@ -107,16 +116,32 @@ export default function EventsScreen() {
   );
 }
 
-/** A refresh failed while cached events are on screen (docs/design.md §2.6). */
-function StaleBanner({ onRetry }: { onRetry: () => void }) {
+// Device time zone: "when did *I* last load this", not an event's city time.
+const updatedAtFormat = new Intl.DateTimeFormat(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Offline with cached events on screen. The list reloads by itself on reconnect (useEvents). */
+function OfflineBanner({ updatedAt }: { updatedAt: number }) {
+  const c = useThemeColors();
+  return (
+    <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: c.warnSoft }]}>
+      <Icon name="wifi.slash" fallback="⚠️" size={16} color={c.warnText} />
+      <Text style={[Type.footnote, styles.fill, { color: c.warnText }]}>
+        You’re offline. Showing events from {updatedAtFormat.format(updatedAt)}
+      </Text>
+    </View>
+  );
+}
+
+/** Online, but a refresh failed while cached events are on screen (docs/design.md §2.6). */
+function RefreshFailedBanner({ onRetry }: { onRetry: () => void }) {
   const c = useThemeColors();
   return (
     <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: c.warnSoft }]}>
       <Icon name="arrow.clockwise" fallback="↻" size={16} color={c.warnText} />
-      <Text style={[Type.footnote, styles.fill, { color: c.warnText }]}>Couldn’t refresh. Showing last data.</Text>
+      <Text style={[Type.footnote, styles.fill, { color: c.warnText }]}>Couldn’t update events</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Retry refreshing events"
+        accessibilityLabel="Retry updating events"
         hitSlop={Layout.hitSlop}
         onPress={onRetry}
         style={styles.bannerButton}>

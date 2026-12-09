@@ -6,6 +6,7 @@ import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import { Colors } from '@/constants/Colors';
+import { bindOnlineManagerToNetwork } from '@/lib/network';
 import { bindQueryFocusToAppState, createQueryClient } from '@/lib/queryClient';
 
 export {
@@ -18,6 +19,7 @@ export default function RootLayout() {
   const [queryClient] = useState(createQueryClient);
 
   useEffect(bindQueryFocusToAppState, []);
+  useEffect(bindOnlineManagerToNetwork, []);
 
   const navigationTheme = useMemo(() => {
     const base = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
