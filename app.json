@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "app",
-    "slug": "app",
+    "name": "Events",
+    "slug": "timeleft-events",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "app",
+    "scheme": "timeleftevents",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
