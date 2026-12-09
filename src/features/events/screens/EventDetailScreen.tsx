@@ -10,8 +10,8 @@ import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { buttonStyles, Radius, Space, Type, type ThemeColors } from '@/constants/Colors';
 import { APP_LOCALE } from '@/constants/Locale';
 
-import { EventsPayloadError } from '../api/fetchEvents';
 import { capacityView, type CapacityView } from '../components/capacityView';
+import { ErrorState } from '../components/ErrorState';
 import { FullEventSuggestion } from '../components/FullEventSuggestion';
 import { StateView } from '../components/StateView';
 import { TYPE_META, toTypeKey } from '../components/typeMeta';
@@ -54,20 +54,13 @@ export default function EventDetailScreen() {
     return (
       <View style={[styles.fill, { backgroundColor: c.background }]}>
         <Stack.Screen options={{ title: 'Event' }} />
-        <StateView
-          icon={{ name: 'wifi.slash', fallback: '⚠️', color: c.cancelled, background: c.cancelledSoft }}
+        <ErrorState
           title="Couldn’t load this event"
-          body={
-            error instanceof EventsPayloadError
-              ? 'Something went wrong on our side. Please try again later.'
-              : 'Check your connection and try again.'
-          }
-          action={{
-            label: 'Retry',
-            accessibilityLabel: 'Retry loading the event',
-            onPress: () => refetch(),
-            analytics: { name: 'TML_retry_click', elementId: 'error_retry', relatedEventId: id, props: { screen: 'detail' } },
-          }}
+          error={error}
+          retryLabel="Retry loading the event"
+          onRetry={() => refetch()}
+          screen="detail"
+          relatedEventId={id}
         />
       </View>
     );

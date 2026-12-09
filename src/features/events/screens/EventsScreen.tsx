@@ -17,10 +17,10 @@ import { Layout, Radius, Space, Type } from '@/constants/Colors';
 import { APP_LOCALE } from '@/constants/Locale';
 import { useIsOnline } from '@/lib/network';
 
-import { EventsPayloadError } from '../api/fetchEvents';
 import { EventCard } from '../components/EventCard';
 import { CityButton } from '../components/CityButton';
 import { CityPicker, type CityOption } from '../components/CityPicker';
+import { ErrorState } from '../components/ErrorState';
 import { FilterSheet } from '../components/FilterSheet';
 import { FilterSortRow } from '../components/FilterSortRow';
 import { ListSkeleton } from '../components/ListSkeleton';
@@ -181,20 +181,12 @@ export default function EventsScreen() {
     // so the loader above shows while it runs.
     return (
       <View style={[styles.fill, { backgroundColor: c.background }]}>
-        <StateView
-          icon={{ name: 'wifi.slash', fallback: '⚠️', color: c.cancelled, background: c.cancelledSoft }}
+        <ErrorState
           title="Couldn’t load events"
-          body={
-            error instanceof EventsPayloadError
-              ? 'Something went wrong on our side. Please try again later.'
-              : 'Check your connection and try again.'
-          }
-          action={{
-            label: 'Retry',
-            accessibilityLabel: 'Retry loading events',
-            onPress: () => refetch(),
-            analytics: { name: 'TML_retry_click', elementId: 'error_retry', relatedEventId: null, props: { screen: 'list' } },
-          }}
+          error={error}
+          retryLabel="Retry loading events"
+          onRetry={() => refetch()}
+          screen="list"
         />
       </View>
     );

@@ -9,8 +9,8 @@ import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { Layout, Space, Type } from '@/constants/Colors';
 
-import { EventsPayloadError } from '../api/fetchEvents';
 import { EventCard } from '../components/EventCard';
+import { ErrorState } from '../components/ErrorState';
 import { StateView } from '../components/StateView';
 import { TYPE_META, toTypeKey } from '../components/typeMeta';
 import { useEvents } from '../hooks/useEvents';
@@ -107,20 +107,12 @@ export default function SimilarEventsScreen() {
     return (
       <View style={[styles.fill, { backgroundColor: c.background }]}>
         {screenOptions}
-        <StateView
-          icon={{ name: 'wifi.slash', fallback: '⚠️', color: c.cancelled, background: c.cancelledSoft }}
+        <ErrorState
           title="Couldn’t load events"
-          body={
-            error instanceof EventsPayloadError
-              ? 'Something went wrong on our side. Please try again later.'
-              : 'Check your connection and try again.'
-          }
-          action={{
-            label: 'Retry',
-            accessibilityLabel: 'Retry loading events',
-            onPress: () => refetch(),
-            analytics: { name: 'TML_retry_click', elementId: 'error_retry', relatedEventId: null, props: { screen: 'similar' } },
-          }}
+          error={error}
+          retryLabel="Retry loading events"
+          onRetry={() => refetch()}
+          screen="similar"
         />
       </View>
     );
