@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import 'react-native-reanimated';
 
+import { AnalyticsProvider } from '@/analytics/react';
 import { useColorScheme } from '@/components/useColorScheme';
 import { Colors } from '@/constants/Colors';
+import { analytics } from '@/lib/analytics';
 import { bindOnlineManagerToNetwork } from '@/lib/network';
 import { bindQueryFocusToAppState, createQueryClient } from '@/lib/queryClient';
 
@@ -34,23 +36,25 @@ export default function RootLayout() {
   }, [colorScheme]);
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={navigationTheme}>
-        <Stack>
-          {/* iOS: large title over a see-through header; the list scrolls under it (contentInsetAdjustmentBehavior). */}
-          <Stack.Screen
-            name="index"
-            options={{
-              title: 'Events',
-              headerLargeTitle: Platform.OS === 'ios',
-              headerTransparent: Platform.OS === 'ios',
-              headerShadowVisible: false,
-            }}
-          />
-          <Stack.Screen name="event/[id]" options={{ title: 'Event', headerBackTitle: 'Events' }} />
-          <Stack.Screen name="similar" options={{ title: 'Similar events' }} />
-        </Stack>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <AnalyticsProvider client={analytics}>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider value={navigationTheme}>
+          <Stack>
+            {/* iOS: large title over a see-through header; the list scrolls under it (contentInsetAdjustmentBehavior). */}
+            <Stack.Screen
+              name="index"
+              options={{
+                title: 'Events',
+                headerLargeTitle: Platform.OS === 'ios',
+                headerTransparent: Platform.OS === 'ios',
+                headerShadowVisible: false,
+              }}
+            />
+            <Stack.Screen name="event/[id]" options={{ title: 'Event', headerBackTitle: 'Events' }} />
+            <Stack.Screen name="similar" options={{ title: 'Similar events' }} />
+          </Stack>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </AnalyticsProvider>
   );
 }

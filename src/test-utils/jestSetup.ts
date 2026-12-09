@@ -5,3 +5,8 @@ jest.mock('expo-network', () => ({
   getNetworkStateAsync: jest.fn(() => Promise.resolve({ isConnected: true, isInternetReachable: true })),
   addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+// expo-crypto's native module is auto-mocked and its randomUUID returns undefined. Use Node's.
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => jest.requireActual<{ randomUUID: () => string }>('crypto').randomUUID(),
+}));
