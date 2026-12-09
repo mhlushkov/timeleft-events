@@ -2,7 +2,7 @@ export { getAvailability, hasSpotsLeft, ALMOST_FULL_RATIO, ALMOST_FULL_SPOTS } f
 export type { Availability, AvailabilityLabel } from './availability';
 export { applyQuery } from './filter';
 export type { FilterQuery } from './filter';
-export { formatEventDate, getEventDateParts } from './format';
+export { formatEventDate, formatLongDate, formatRelativeDay, formatTime, getEventDateParts } from './format';
 export type { EventDateParts } from './format';
 export { normalizeText, tokenize } from './normalize';
 export { matchesSearch, matchesSearchTokens, getSearchTokens, tokenMatches, prefixEditDistance, maxTyposFor } from './search';

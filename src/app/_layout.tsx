@@ -47,7 +47,7 @@ export default function RootLayout() {
               headerShadowVisible: false,
             }}
           />
-          <Stack.Screen name="event/[id]" options={{ title: 'Event' }} />
+          <Stack.Screen name="event/[id]" options={{ title: 'Event', headerBackTitle: 'Events' }} />
         </Stack>
       </ThemeProvider>
     </QueryClientProvider>
