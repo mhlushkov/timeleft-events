@@ -2,7 +2,7 @@
 
 > **For Claude Code.** Redesign the Events list and Event detail screens to match this spec. Tokens, type scale, layout constants and the availability logic are already written in `src/constants/Colors.ts` (delivered with this file): use it, don't re-invent values. Keep the existing data layer, cleaning, search (typo/accent tolerant) and routing; this is a UI + small-state change.
 >
-> **Constraints (unchanged):** React Native 0.88, Expo SDK 58, Expo Go, Expo Router native Stack, iOS 26 translucent large-title header (content scrolls under it). `StyleSheet.create` + `useThemeColors()` only. System font only. No new packages beyond what Expo Go ships (`expo-symbols` on iOS, emoji fallback on Android; AsyncStorage is fine). Light + dark, WCAG AA, touch targets ≥ 44pt. FlashList with 1,000+ items.
+> **Constraints (unchanged):** React Native 0.88, Expo SDK 58, Expo Go, Expo Router native Stack, iOS 26 translucent large-title header (content scrolls under it). `StyleSheet.create` + `useThemeColors()` only. System font only. No new packages beyond what Expo Go ships (`expo-symbols` on iOS, `@expo/vector-icons` Material icons on Android and web; `expo-system-ui` for the root background; AsyncStorage is fine). Light + dark, WCAG AA, touch targets ≥ 44pt. FlashList with 1,000+ items.
 >
 > **Work order:** 1) tokens + `useThemeColors` returns `Colors[scheme]` and `TypeColors[scheme]` → 2) EventCard + CapacityBar + Badge → 3) list header (city button, search, chips, filter/sort row, result line, banner) → 4) FilterSheet → 5) city storage + first-launch sheet + city picker → 6) list states → 7) Event detail + not-found → 8) checklist at the bottom.
 

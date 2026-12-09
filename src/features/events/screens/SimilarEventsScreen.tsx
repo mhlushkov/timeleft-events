@@ -83,7 +83,7 @@ export default function SimilarEventsScreen() {
       <View style={[styles.fill, { backgroundColor: c.background }]}>
         <Stack.Screen options={{ title: 'Similar events' }} />
         <StateView
-          icon={{ name: 'link', fallback: '🔗', color: c.textMuted, background: c.surfaceAlt }}
+          icon={{ name: 'link', fallback: 'link', color: c.textMuted, background: c.surfaceAlt }}
           title="This list isn’t available"
           body="The link is incomplete or out of date."
           action={{ label: 'Browse events', onPress: () => router.dismissTo('/') }}
@@ -144,7 +144,7 @@ export default function SimilarEventsScreen() {
               </View>
               {cityName && (
                 <View style={[styles.tag, { backgroundColor: c.surfaceAlt }]}>
-                  <Icon name="mappin" fallback="📍" size={16} color={c.accent} />
+                  <Icon name="mappin" fallback="place" size={16} color={c.accent} />
                   <Text style={[Type.chip, styles.bold, { color: c.text }]}>{cityName}</Text>
                 </View>
               )}

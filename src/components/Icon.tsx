@@ -1,13 +1,15 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { Text } from 'react-native';
+import type { ComponentProps } from 'react';
 
 export type SymbolName = Extract<SymbolViewProps['name'], string>;
+export type MaterialIconName = ComponentProps<typeof MaterialIcons>['name'];
 
 interface IconProps {
   /** SF Symbol, iOS only. */
   name: SymbolName;
-  /** Shown where SF Symbols are not available (Android, web): an emoji or a plain glyph. */
-  fallback: string;
+  /** Material icon shown where SF Symbols are not available (Android, web). */
+  fallback: MaterialIconName;
   size: number;
   color: string;
 }
@@ -22,12 +24,13 @@ export function Icon({ name, fallback, size, color }: IconProps) {
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       fallback={
-        <Text
+        <MaterialIcons
+          name={fallback}
+          size={size}
+          color={color}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={{ fontSize: size * 0.9, lineHeight: size + 2, color }}>
-          {fallback}
-        </Text>
+        />
       }
     />
   );

@@ -31,7 +31,7 @@ export function FilterSortRow({ activeFilters, sort, onOpenFilters, onSortChange
           activeFilters > 0 && styles.filterButtonWithBadge,
           { backgroundColor: pressed ? c.pressed : c.surface, borderColor: c.border },
         ]}>
-        <Icon name="slider.horizontal.3" fallback="⚙︎" size={16} color={c.text} />
+        <Icon name="slider.horizontal.3" fallback="tune" size={16} color={c.text} />
         <Text style={[Type.chip, styles.bold, { color: c.text }]}>Filters</Text>
         {activeFilters > 0 && (
           <View style={[styles.badge, { backgroundColor: c.accent }]}>

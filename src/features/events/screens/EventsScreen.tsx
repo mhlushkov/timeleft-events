@@ -258,7 +258,7 @@ export default function EventsScreen() {
             />
           ) : (
             <StateView
-              icon={{ name: 'calendar', fallback: '📅', color: dinner.fg, background: dinner.tile }}
+              icon={{ name: 'calendar', fallback: 'event', color: dinner.fg, background: dinner.tile }}
               title="No events yet"
               body="New events will appear here. Pull down to check again."
             />
@@ -310,7 +310,7 @@ function NoMatches({ search, filters, onClearFilters, onClearSearch }: NoMatches
 
   return (
     <StateView
-      icon={{ name: 'magnifyingglass', fallback: '🔍', color: c.textMuted, background: c.surfaceAlt }}
+      icon={{ name: 'magnifyingglass', fallback: 'search', color: c.textMuted, background: c.surfaceAlt }}
       title="No matches"
       body={`${what}${withFilters}. ${hint}`}
       action={filters > 0 ? clearFilters : term !== '' ? clearSearch : undefined}
@@ -327,7 +327,7 @@ function OfflineBanner({ updatedAt }: { updatedAt: number }) {
   const c = useThemeColors();
   return (
     <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: c.warnSoft }]}>
-      <Icon name="wifi.slash" fallback="⚠️" size={16} color={c.warnText} />
+      <Icon name="wifi.slash" fallback="wifi-off" size={16} color={c.warnText} />
       <Text style={[Type.footnote, styles.fill, { color: c.warnText }]}>
         You’re offline. Showing events from {updatedAtFormat.format(updatedAt)}
       </Text>
@@ -340,7 +340,7 @@ function RefreshFailedBanner({ onRetry }: { onRetry: () => void }) {
   const c = useThemeColors();
   return (
     <View accessibilityLiveRegion="polite" style={[styles.banner, { backgroundColor: c.warnSoft }]}>
-      <Icon name="arrow.clockwise" fallback="↻" size={16} color={c.warnText} />
+      <Icon name="arrow.clockwise" fallback="refresh" size={16} color={c.warnText} />
       <Text style={[Type.footnote, styles.fill, { color: c.warnText }]}>Couldn’t update events</Text>
       <TrackedPressable
         analytics={{ name: 'TML_retry_click', elementId: 'refresh_failed_retry', relatedEventId: null, props: { screen: 'list' } }}

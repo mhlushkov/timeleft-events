@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { TrackedPressable, type ClickTrackInput } from '@/analytics/react';
-import { Icon, type SymbolName } from '@/components/Icon';
+import { Icon, type MaterialIconName, type SymbolName } from '@/components/Icon';
 import { useThemeColors } from '@/components/Themed';
 import { buttonStyles, Type } from '@/constants/Colors';
 
@@ -15,7 +15,7 @@ export interface StateAction {
 }
 
 interface StateViewProps {
-  icon?: { name: SymbolName; fallback: string; color: string; background: string };
+  icon?: { name: SymbolName; fallback: MaterialIconName; color: string; background: string };
   title: string;
   body?: string;
   action?: StateAction;

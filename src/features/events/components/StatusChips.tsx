@@ -81,7 +81,7 @@ function Chip({ status, label, count, selected, live = false, onPress }: ChipPro
           ? { backgroundColor: c.selectedFill, borderColor: c.selectedFill }
           : { backgroundColor: pressed ? c.pressed : c.surface, borderColor: c.border },
       ]}>
-      {selected && <Icon name="checkmark" fallback="✓" size={14} color={c.onSelected} />}
+      {selected && <Icon name="checkmark" fallback="check" size={14} color={c.onSelected} />}
       {live && <View style={[styles.liveDot, { backgroundColor: selected ? c.liveDotOnSelected : c.live }]} />}
       <Text style={[Type.chip, { color: selected ? c.onSelected : c.text }, selected && styles.selectedLabel]}>
         {label}

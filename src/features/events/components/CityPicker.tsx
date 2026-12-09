@@ -72,7 +72,7 @@ function PickerBody({ cities, selectedIds, onDone, onCancel }: Omit<CityPickerPr
             styles.allCities,
             { backgroundColor: c.background, borderColor: allSelected ? c.selectedFill : 'transparent' },
           ]}>
-          <Icon name="globe" fallback="🌐" size={20} color={c.text} />
+          <Icon name="globe" fallback="public" size={20} color={c.text} />
           <Text style={[Type.headline, styles.fill, { color: c.text }]}>All cities</Text>
           <Text style={[Type.subhead, Type.tabular, { color: c.textMuted }]}>{total}</Text>
         </Pressable>
@@ -108,7 +108,7 @@ function PickerBody({ cities, selectedIds, onDone, onCancel }: Omit<CityPickerPr
                     ? { backgroundColor: c.selectedFill, borderColor: c.selectedFill }
                     : { borderColor: c.borderStrong },
                 ]}>
-                {selected && <Icon name="checkmark" fallback="✓" size={13} color={c.onSelected} />}
+                {selected && <Icon name="checkmark" fallback="check" size={13} color={c.onSelected} />}
               </View>
             </Pressable>
           );

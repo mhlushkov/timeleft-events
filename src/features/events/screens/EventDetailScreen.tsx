@@ -71,7 +71,7 @@ export default function EventDetailScreen() {
       <View style={[styles.fill, { backgroundColor: c.background }]}>
         <Stack.Screen options={{ title: 'Event' }} />
         <StateView
-          icon={{ name: 'link', fallback: '🔗', color: c.textMuted, background: c.surfaceAlt }}
+          icon={{ name: 'link', fallback: 'link', color: c.textMuted, background: c.surfaceAlt }}
           title="This event isn’t available"
           body="The link may be out of date, or the event was removed."
           action={{ label: 'Browse events', onPress: goBackToList }}
@@ -167,7 +167,7 @@ function EventDetail({ event, source }: { event: DiningEvent; source: 'list' | '
 
         <View style={[styles.card, styles.locationCard, { backgroundColor: c.surface, borderColor: c.border }]}>
           <View style={[styles.pinCircle, { backgroundColor: c.surfaceAlt }]}>
-            <Icon name="mappin.and.ellipse" fallback="📍" size={20} color={c.text} />
+            <Icon name="mappin.and.ellipse" fallback="place" size={20} color={c.text} />
           </View>
           <View style={styles.fill}>
             <Text style={[Type.headline, { color: c.text }]}>{event.zone.name}</Text>
@@ -232,7 +232,7 @@ function ShareButton({
           ? { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }
           : { backgroundColor: pressed ? c.pressed : c.surfaceAlt },
       ]}>
-      <Icon name="square.and.arrow.up" fallback="↗" size={20} color={fg} />
+      <Icon name="square.and.arrow.up" fallback="share" size={20} color={fg} />
       <Text style={[Type.headline, { color: fg }]}>Share event</Text>
     </TrackedPressable>
   );

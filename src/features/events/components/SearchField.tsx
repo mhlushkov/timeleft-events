@@ -24,7 +24,7 @@ export function SearchField({ value, onChangeText, onClear, onSubmit }: SearchFi
         styles.field,
         { backgroundColor: c.surfaceAlt, borderColor: focused ? c.accent : 'transparent' },
       ]}>
-      <Icon name="magnifyingglass" fallback="🔍" size={17} color={c.textMuted} />
+      <Icon name="magnifyingglass" fallback="search" size={17} color={c.textMuted} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -47,7 +47,7 @@ export function SearchField({ value, onChangeText, onClear, onSubmit }: SearchFi
           hitSlop={Layout.hitSlop}
           onPress={onClear}
           style={styles.clear}>
-          <Icon name="xmark.circle.fill" fallback="✕" size={18} color={c.barNeutral} />
+          <Icon name="xmark.circle.fill" fallback="cancel" size={18} color={c.barNeutral} />
         </Pressable>
       )}
     </View>

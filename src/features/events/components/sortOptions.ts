@@ -1,4 +1,4 @@
-import type { SymbolName } from '@/components/Icon';
+import type { MaterialIconName, SymbolName } from '@/components/Icon';
 
 import type { SortKey } from '../types';
 
@@ -8,10 +8,10 @@ export interface SortMenuProps {
   onChange: (sort: SortKey) => void;
 }
 
-export const SORT_OPTIONS: readonly { key: SortKey; label: string; symbol: SymbolName; fallback: string }[] = [
-  { key: 'date', label: 'Soonest', symbol: 'clock', fallback: '🕒' },
-  { key: 'spotsLeft', label: 'Most spots', symbol: 'person.2', fallback: '👥' },
-  { key: 'popularity', label: 'Most popular', symbol: 'flame', fallback: '🔥' },
+export const SORT_OPTIONS: readonly { key: SortKey; label: string; symbol: SymbolName; fallback: MaterialIconName }[] = [
+  { key: 'date', label: 'Soonest', symbol: 'clock', fallback: 'schedule' },
+  { key: 'spotsLeft', label: 'Most spots', symbol: 'person.2', fallback: 'group' },
+  { key: 'popularity', label: 'Most popular', symbol: 'flame', fallback: 'local-fire-department' },
 ];
 
 export const sortLabel = (sort: SortKey): string => SORT_OPTIONS.find((o) => o.key === sort)?.label ?? 'Soonest';

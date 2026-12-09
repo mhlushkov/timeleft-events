@@ -23,11 +23,11 @@ export function CityButton({ cityNames, onPress }: CityButtonProps) {
         hitSlop={4}
         onPress={onPress}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-        <Icon name="mappin" fallback="📍" size={18} color={c.accent} />
+        <Icon name="mappin" fallback="place" size={18} color={c.accent} />
         <Text numberOfLines={1} style={[Type.headline, styles.label, { color: c.text }]}>
           {label}
         </Text>
-        <Icon name="chevron.down" fallback="⌄" size={14} color={c.textMuted} />
+        <Icon name="chevron.down" fallback="expand-more" size={14} color={c.textMuted} />
       </Pressable>
     </View>
   );

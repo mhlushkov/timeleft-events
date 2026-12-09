@@ -25,7 +25,7 @@ export function ErrorState({ title, error, retryLabel, onRetry, screen, relatedE
     <StateView
       icon={{
         name: isPayload ? 'exclamationmark.triangle' : 'wifi.slash',
-        fallback: '⚠️',
+        fallback: isPayload ? 'error-outline' : 'wifi-off',
         color: c.cancelled,
         background: c.cancelledSoft,
       }}

@@ -48,7 +48,7 @@ export function SortMenu({ sort, onChange }: SortMenuProps) {
         style={({ pressed }) => [styles.trigger, { backgroundColor: pressed ? c.pressed : c.surfaceAlt }]}>
         <Text style={[Type.chip, { color: c.textMuted }]}>Sort:</Text>
         <Text style={[Type.chip, styles.bold, { color: c.text }]}>{sortLabel(sort)}</Text>
-        <Icon name="chevron.down" fallback="⌄" size={14} color={c.text} />
+        <Icon name="chevron.down" fallback="expand-more" size={14} color={c.text} />
       </Pressable>
 
       <Modal visible={isOpen} transparent animationType="fade" onRequestClose={close}>
@@ -77,7 +77,7 @@ export function SortMenu({ sort, onChange }: SortMenuProps) {
                   }}
                   style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.pressed }]}>
                   <View style={styles.check}>
-                    {selected && <Icon name="checkmark" fallback="✓" size={15} color={c.text} />}
+                    {selected && <Icon name="checkmark" fallback="check" size={15} color={c.text} />}
                   </View>
                   <Text style={[Type.body, styles.fill, { color: c.text }, selected && styles.bold]}>{option.label}</Text>
                   <Icon name={option.symbol} fallback={option.fallback} size={18} color={c.text} />

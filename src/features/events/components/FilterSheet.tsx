@@ -102,7 +102,7 @@ function SheetBody({ value, cityNames, cityIds, types, countFor, onApply, onClos
             onPress={onClose}
             style={[styles.headerButton, styles.closeHit]}>
             <View style={[styles.closeCircle, { backgroundColor: c.surfaceAlt }]}>
-              <Icon name="xmark" fallback="✕" size={12} color={c.textMuted} />
+              <Icon name="xmark" fallback="close" size={12} color={c.textMuted} />
             </View>
           </Pressable>
         </View>

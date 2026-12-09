@@ -66,7 +66,7 @@ export function FullEventSuggestion({ event, similar, onPress }: FullEventSugges
         </Text>
       </View>
       <View style={[styles.arrow, { backgroundColor: c.accent }]}>
-        <Icon name="arrow.right" fallback="→" size={20} color={c.onAccent} />
+        <Icon name="arrow.right" fallback="arrow-forward" size={20} color={c.onAccent} />
       </View>
     </TrackedPressable>
   );
