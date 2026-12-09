@@ -45,36 +45,35 @@ export interface EventDateParts {
   time: string;
 }
 
-const PARTS_OPTIONS: Intl.DateTimeFormatOptions = {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-};
+// One formatter per field, read with `format()`. Not `formatToParts()`: on iOS in Expo Go it drops
+// the hour/minute parts, so the card showed ":" instead of the time (Android was fine).
+const PART_OPTIONS = {
+  weekday: { weekday: 'short' },
+  day: { day: 'numeric' },
+  month: { month: 'short' },
+  // 24-hour clock comes from the locale (en-GB); no hourCycle, same options as formatEventDate.
+  time: { hour: '2-digit', minute: '2-digit' },
+} satisfies Record<keyof EventDateParts, Intl.DateTimeFormatOptions>;
 
 const partFormatters = new Map<string, Intl.DateTimeFormat>();
 
-function getPartsFormatter(timeZone: string | undefined, locale: string | undefined): Intl.DateTimeFormat {
-  const key = `${locale ?? ''}|${timeZone ?? ''}`;
+function getPartFormatter(
+  part: keyof EventDateParts,
+  timeZone: string | undefined,
+  locale: string | undefined,
+): Intl.DateTimeFormat {
+  const key = `${part}|${locale ?? ''}|${timeZone ?? ''}`;
   let formatter = partFormatters.get(key);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, { ...PARTS_OPTIONS, timeZone });
+    formatter = new Intl.DateTimeFormat(locale, { ...PART_OPTIONS[part], timeZone });
     partFormatters.set(key, formatter);
   }
   return formatter;
 }
 
-function toParts(formatter: Intl.DateTimeFormat, startsAt: number): EventDateParts {
-  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
-  for (const part of formatter.formatToParts(startsAt)) parts[part.type] = part.value;
-  return {
-    weekday: parts.weekday ?? '',
-    day: parts.day ?? '',
-    month: parts.month ?? '',
-    time: `${parts.hour ?? ''}:${parts.minute ?? ''}`,
-  };
+function toParts(startsAt: number, timeZone: string | undefined, locale: string | undefined): EventDateParts {
+  const format = (part: keyof EventDateParts) => getPartFormatter(part, timeZone, locale).format(startsAt);
+  return { weekday: format('weekday'), day: format('day'), month: format('month'), time: format('time') };
 }
 
 /**
@@ -84,10 +83,10 @@ function toParts(formatter: Intl.DateTimeFormat, startsAt: number): EventDatePar
 export function getEventDateParts(startsAt: number, timeZone: string | null, locale?: string): EventDateParts {
   if (timeZone !== null) {
     try {
-      return toParts(getPartsFormatter(timeZone, locale), startsAt);
+      return toParts(startsAt, timeZone, locale);
     } catch {
       // RangeError: unknown time zone. Use the device zone below.
     }
   }
-  return toParts(getPartsFormatter(undefined, locale), startsAt);
+  return toParts(startsAt, undefined, locale);
 }

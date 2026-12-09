@@ -42,6 +42,22 @@ describe('getEventDateParts', () => {
     expect(getEventDateParts(Date.UTC(2026, 11, 10, 23, 0), 'Europe/Paris', 'en-GB').time).toBe('00:00');
   });
 
+  it('does not use formatToParts (it drops hour/minute on iOS in Expo Go)', () => {
+    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(() => {
+      throw new Error('formatToParts must not be used');
+    });
+    try {
+      expect(getEventDateParts(STARTS_AT, 'Europe/Lisbon', 'en-GB')).toEqual({
+        weekday: 'Thu',
+        day: '10',
+        month: 'Dec',
+        time: '18:30',
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('falls back to the device zone for an invalid zone instead of throwing', () => {
     expect(getEventDateParts(STARTS_AT, 'Not/AZone', 'en-GB')).toEqual(getEventDateParts(STARTS_AT, null, 'en-GB'));
   });
