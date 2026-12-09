@@ -21,7 +21,9 @@ import {
   formatRelativeDay,
   formatTime,
   getEventPath,
+  getShareMode,
   getStatus,
+  type ShareMode,
 } from '../logic';
 import type { DiningEvent, EventStatus } from '../types';
 
@@ -87,6 +89,7 @@ function EventDetail({ event }: { event: DiningEvent }) {
   // Same per-minute clock as the list: an open screen moves upcoming → live → past by itself.
   const now = useNow();
   const status = getStatus(event, now);
+  const shareMode = getShareMode(event, now);
   const typeKey = toTypeKey(event.type);
   const meta = TYPE_META[typeKey];
   const typeColor = useTypeColors()[typeKey];
@@ -113,7 +116,10 @@ function EventDetail({ event }: { event: DiningEvent }) {
       <Stack.Screen options={{ title: meta.label }} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.content, { paddingBottom: ACTION_BAR_HEIGHT + insets.bottom + Space.md }]}>
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: (shareMode ? ACTION_BAR_HEIGHT : 0) + insets.bottom + Space.md },
+        ]}>
         <StatusBanner status={status} startTime={time} />
 
         <View style={styles.hero}>
@@ -150,26 +156,56 @@ function EventDetail({ event }: { event: DiningEvent }) {
         {status !== 'cancelled' && <CapacityCard event={event} view={capacityView(c, status, event)} status={status} />}
       </ScrollView>
 
-      <View
-        style={[
-          styles.actionBar,
-          { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + Space.sm },
-        ]}>
-        {/* Future "Book": becomes the full-width accent button; Share moves to a 52×52 square on its left. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Share ${meta.label} in ${event.city.name}`}
-          onPress={onShare}
-          style={({ pressed }) => [
-            buttonStyles.primary,
-            styles.fill,
-            { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 },
+      {/* Past and cancelled: nothing a friend could join, so no share. */}
+      {shareMode && (
+        <View
+          style={[
+            styles.actionBar,
+            { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + Space.sm },
           ]}>
-          <Icon name="square.and.arrow.up" fallback="↗" size={20} color={c.onAccent} />
-          <Text style={[Type.headline, { color: c.onAccent }]}>Share event</Text>
-        </Pressable>
-      </View>
+          {/* Future "Book": becomes the full-width accent button; Share moves to a 52×52 square on its left. */}
+          <ShareButton
+            mode={shareMode}
+            accessibilityLabel={`Share ${meta.label} in ${event.city.name}`}
+            onPress={onShare}
+          />
+        </View>
+      )}
     </View>
+  );
+}
+
+/**
+ * Accent (main action) when there are spots to share; neutral secondary style when the event is full,
+ * so sharing a full event doesn't look like the thing to do.
+ */
+function ShareButton({
+  mode,
+  accessibilityLabel,
+  onPress,
+}: {
+  mode: ShareMode;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const c = useThemeColors();
+  const primary = mode === 'invite';
+  const fg = primary ? c.onAccent : c.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [
+        buttonStyles.primary,
+        styles.fill,
+        primary
+          ? { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }
+          : { backgroundColor: pressed ? c.pressed : c.surfaceAlt },
+      ]}>
+      <Icon name="square.and.arrow.up" fallback="↗" size={20} color={fg} />
+      <Text style={[Type.headline, { color: fg }]}>Share event</Text>
+    </Pressable>
   );
 }
 

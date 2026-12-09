@@ -8,9 +8,7 @@ import EventRoute from '@/app/event/[id]';
 import IndexRoute from '@/app/index';
 import { mockFetchResponse } from '@/test-utils/render';
 
-import { APP_LOCALE } from '@/constants/Locale';
-
-import { formatEventDate } from '../logic';
+import { Colors } from '@/constants/Colors';
 
 /** 2026-12-09T12:00:00Z: evt_1 is upcoming, evt_2 is live (started 1h ago). */
 const NOW = Date.UTC(2026, 11, 9, 12, 0);
@@ -42,6 +40,26 @@ const payload = [
     booked: 2,
     capacity: 8,
     status: 'cancelled',
+  },
+  {
+    // Upcoming and full.
+    id: 'evt_4',
+    type: 'brunch',
+    date: '2026-12-14T08:00:00Z',
+    zone: { id: 10, name: 'Malasaña', city: { id: 4, name: 'Madrid', country: { id: 2, name: 'Spain' } } },
+    booked: 12,
+    capacity: 12,
+    status: 'upcoming',
+  },
+  {
+    // Finished yesterday.
+    id: 'evt_5',
+    type: 'dinner',
+    date: '2026-12-08T19:00:00Z',
+    zone: { id: 1, name: '11th', city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } } },
+    booked: 5,
+    capacity: 6,
+    status: 'upcoming',
   },
 ];
 
@@ -150,24 +168,54 @@ describe('EventDetailScreen', () => {
     expect(await screen.findByRole('button', { name: /^Dinner,/ })).toBeOnTheScreen();
   });
 
-  it('shares a readable message with the deep link', async () => {
-    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
-    await renderRouter(routes, { initialUrl: '/event/evt_1' });
+  describe('share', () => {
+    const shareSpy = () =>
+      jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
 
-    await userEvent.press(await screen.findByRole('button', { name: 'Share Dinner in Paris' }));
+    it('spots left: share is the main action, with a neutral message and the deep link', async () => {
+      const share = shareSpy();
+      await renderRouter(routes, { initialUrl: '/event/evt_1' });
 
-    expect(share).toHaveBeenCalledTimes(1);
-    const [content] = share.mock.calls[0]!;
-    expect(Linking.createURL).toHaveBeenCalledWith('event/evt_1');
-    expect(content).toMatchObject({ title: 'Dinner in Paris' });
-    expect('message' in content && content.message).toBe(
-      [
-        'Join me at this Timeleft dinner!',
-        'Dinner in Paris, 11th',
-        // Same 24-hour app locale as the screen, not the device's.
-        `${formatEventDate(Date.parse('2026-12-30T19:00:00Z'), 'Europe/Paris', APP_LOCALE)} (Paris time)`,
-        'exp://127.0.0.1:8081/--/event/evt_1',
-      ].join('\n')
-    );
+      const button = await screen.findByRole('button', { name: 'Share Dinner in Paris' });
+      expect(button).toHaveStyle({ backgroundColor: Colors.light.accent });
+      await userEvent.press(button);
+
+      expect(share).toHaveBeenCalledTimes(1);
+      const [content] = share.mock.calls[0]!;
+      expect(Linking.createURL).toHaveBeenCalledWith('event/evt_1');
+      expect(content).toMatchObject({ title: 'Dinner in Paris' });
+      // Same 24-hour app locale and city time as the screen; no "join me" (we don't know they booked).
+      expect('message' in content && content.message).toBe(
+        ['Check out this dinner in Paris, Wed 30 Dec 20:00 (Paris time)', 'exp://127.0.0.1:8081/--/event/evt_1'].join('\n'),
+      );
+    });
+
+    it('full: share stays but is secondary, and the message says it is full', async () => {
+      const share = shareSpy();
+      await renderRouter(routes, { initialUrl: '/event/evt_4' });
+
+      const button = await screen.findByRole('button', { name: 'Share Brunch in Madrid' });
+      expect(button).toHaveStyle({ backgroundColor: Colors.light.surfaceAlt });
+      await userEvent.press(button);
+
+      const [content] = share.mock.calls[0]!;
+      expect('message' in content && content.message).toBe(
+        [
+          'This brunch in Madrid on Mon 14 Dec 09:00 (Madrid time) is full, but more Timeleft events are coming up.',
+          'exp://127.0.0.1:8081/--/event/evt_4',
+        ].join('\n'),
+      );
+    });
+
+    it.each([
+      ['past', 'evt_5', 'This event has already happened'],
+      ['cancelled', 'evt_3', 'This event was cancelled'],
+    ])('%s: no share button', async (_, id, banner) => {
+      await renderRouter(routes, { initialUrl: `/event/${id}` });
+
+      expect(await screen.findByText(banner)).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Share / })).not.toBeOnTheScreen();
+      expect(screen.queryByText('Share event')).not.toBeOnTheScreen();
+    });
   });
 });

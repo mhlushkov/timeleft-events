@@ -13,3 +13,5 @@ With `npm start` running and the app open in the iOS simulator: `xcrun simctl op
   If bookings close earlier (e.g. 24h before), the list and detail should show that.
 - **The real availability check belongs on the server, at booking.** What the app shows is a hint from a cached list;
   the booking request must confirm a spot is still free and reject it otherwise.
+- **Waitlist for full events?** A full event can still be shared, but the message can only say it's full and point
+  to other events. A waitlist would give a friend something to do with the link.
