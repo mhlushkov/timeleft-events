@@ -132,14 +132,15 @@ function EventDetail({ event, source }: { event: DiningEvent; source: 'list' | '
   const relativeLine = zone !== null && deviceTime !== time ? `${relative} · ${deviceTime} your time` : relative;
 
   const onShare = useCallback(async () => {
+    if (!shareMode) return;
     // createURL gives `exp://…/--/event/<id>` in Expo Go and `timeleftevents://event/<id>` in a build.
-    const { title, message } = buildEventShare(event, Linking.createURL(getEventPath(event.id)), APP_LOCALE);
+    const { title, message } = buildEventShare(event, shareMode, Linking.createURL(getEventPath(event.id)), APP_LOCALE);
     try {
       await Share.share({ title, message }, { dialogTitle: 'Share event', subject: title });
     } catch {
       // The share sheet failed to open. Nothing to recover; the user can try again.
     }
-  }, [event]);
+  }, [event, shareMode]);
 
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>

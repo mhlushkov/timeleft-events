@@ -34,15 +34,16 @@ export function getShareMode(event: DiningEvent, now: number): ShareMode | null 
 /**
  * Share text ending with `url` (the event's deep link). The time is the event's local time, labelled
  * with the city so a friend in another zone is not misled, e.g. "Thu 11 Feb 21:00 (Madrid time)".
+ * `mode` comes from `getShareMode`, so the button style and the message never disagree.
  */
-export function buildEventShare(event: DiningEvent, url: string, locale?: string): EventShareContent {
+export function buildEventShare(event: DiningEvent, mode: ShareMode, url: string, locale?: string): EventShareContent {
   const type = event.type.charAt(0).toUpperCase() + event.type.slice(1);
   const title = `${type} in ${event.city.name}`;
   const d = getEventDateParts(event.startsAt, event.city.timeZone, locale);
   const when = `${d.weekday} ${d.day} ${d.month} ${d.time}${event.city.timeZone ? ` (${event.city.name} time)` : ''}`;
   const what = `${event.type} in ${event.city.name}`;
   const line =
-    getAvailability(event).label === 'full'
+    mode === 'full'
       ? `This ${what} on ${when} is full, but more Timeleft events are coming up.`
       : `Check out this ${what}, ${when}`;
   return { title, message: [line, url].join('\n') };

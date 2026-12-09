@@ -31,7 +31,7 @@ describe('getShareMode', () => {
 
 describe('buildEventShare', () => {
   it('spots left: a neutral "check out" (we do not know if the sharer booked), in city time', () => {
-    const share = buildEventShare(makeEvent({ startsAt: STARTS_AT }), URL, 'en-GB');
+    const share = buildEventShare(makeEvent({ startsAt: STARTS_AT }), 'invite', URL, 'en-GB');
 
     expect(share).toEqual({
       title: 'Dinner in Paris',
@@ -41,7 +41,7 @@ describe('buildEventShare', () => {
   });
 
   it('full: says so and points to more events', () => {
-    const { message } = buildEventShare(makeEvent({ startsAt: STARTS_AT, booked: 6, capacity: 6 }), URL, 'en-GB');
+    const { message } = buildEventShare(makeEvent({ startsAt: STARTS_AT, booked: 6, capacity: 6 }), 'full', URL, 'en-GB');
 
     expect(message).toBe(
       ['This dinner in Paris on Thu 10 Dec 19:30 (Paris time) is full, but more Timeleft events are coming up.', URL].join(
@@ -52,13 +52,13 @@ describe('buildEventShare', () => {
 
   it('uses the link as given (Expo Go dev URL)', () => {
     const devUrl = 'exp://127.0.0.1:8081/--/event/evt_1';
-    const { message } = buildEventShare(makeEvent(), devUrl, 'en-GB');
+    const { message } = buildEventShare(makeEvent(), 'invite', devUrl, 'en-GB');
     expect(message.split('\n').at(-1)).toBe(devUrl);
   });
 
   it('omits the city time label when the time zone is unknown', () => {
     const event = makeEvent({ startsAt: STARTS_AT, city: { id: 99, name: 'Atlantis', country: 'Sea', timeZone: null } });
-    const { message } = buildEventShare(event, URL, 'en-GB');
+    const { message } = buildEventShare(event, 'invite', URL, 'en-GB');
 
     expect(message).not.toContain('time)');
     expect(message).toMatch(/^Check out this dinner in Atlantis, \w{3} \d{1,2} \w{3} \d{2}:\d{2}$/m);
