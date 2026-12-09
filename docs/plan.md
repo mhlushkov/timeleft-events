@@ -125,6 +125,8 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 ## Task 6: README (main, after `/pr-council`)
 - [ ] **Goal:** a reviewer can run it and understand our thinking.
 - **Scope:** how to run (Node 22, `nvm use`, Expo Go), decisions and trade-offs (table above), brief ambiguities (see below), testing approach and what is next, AI workflow note and link to the exported conversation.
+  Deep links for every reviewer: iOS simulator (`xcrun simctl openurl booted …`), Android emulator (`adb shell am start -W -a android.intent.action.VIEW -d …`),
+  and a physical device (Expo Go uses `exp://<LAN IP>:8081/--/event/<id>`, not `timeleftevents://`, which needs a dev build). Include the tabs → Stack decision.
 - **Done when:** a fresh clone, then `npm i` and `npm start`, works by following the README alone.
 
 ---
@@ -142,3 +144,6 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 ## Next steps (not in this timebox)
 Universal links + web share page · booking flow · offline persistence of the query cache · server-side pagination/search + detail endpoint ·
 real analytics transport + MessagePack · hidden analytics dev mode (10 taps on header → live event overlay + event log screen) · geolocation default city · i18n · Maestro E2E · full accessibility audit.
+
+**Payload size.** The API sends everything in one 427 KB file. That is fine for now. If it grows past a few MB, we need pagination and filtering on the server.
+I'd also track payload size so we see it coming. No guard was built: at 427 KB it is not a real problem yet.
