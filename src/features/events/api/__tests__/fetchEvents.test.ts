@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { mockFetchResponse } from '@/test-utils/render';
 import { EventsPayloadError, EventsRequestError, fetchEvents } from '../fetchEvents';
 
@@ -22,6 +24,13 @@ describe('fetchEvents', () => {
       expect.any(String),
       expect.objectContaining({ headers: { 'Cache-Control': 'max-age=0' } }),
     );
+  });
+
+  it('sends no Cache-Control header on web (not CORS-safelisted: it would force a preflight)', async () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+    mockFetch(mockFetchResponse([]));
+    await fetchEvents();
+    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ headers: undefined }));
   });
 
   it('throws a retryable request error on a non-2xx response', async () => {

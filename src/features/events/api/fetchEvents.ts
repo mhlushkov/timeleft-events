@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import type { DiningEvent } from '../types';
 import { parseEvents } from './parseEvents';
 
@@ -26,11 +28,14 @@ export class EventsPayloadError extends Error {
  * disk for an hour without asking. `max-age=0` makes it revalidate with `If-None-Match` every time:
  * a 304 with no body when nothing changed. (`no-cache` skips the cache entirely on Android: a full
  * 200 every time. Measured on the emulator.)
+ * Native only: on web, `Cache-Control` is not a CORS-safelisted request header, so it would add a
+ * preflight, and the whole list would fail if the CDN does not allow the header. Browsers revalidate anyway.
  */
 const REVALIDATE = { 'Cache-Control': 'max-age=0' } as const;
 
 export async function fetchEvents(signal?: AbortSignal): Promise<DiningEvent[]> {
-  const response = await fetch(EVENTS_URL, { signal, headers: REVALIDATE });
+  const headers = Platform.OS === 'web' ? undefined : REVALIDATE;
+  const response = await fetch(EVENTS_URL, { signal, headers });
   if (!response.ok) throw new EventsRequestError(response.status);
   return parsePayload(await readJson(response));
 }
