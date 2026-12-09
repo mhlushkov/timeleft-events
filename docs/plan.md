@@ -91,7 +91,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Tests:** detail screen integration: found, not found, share called with the expected message (mock `Share.share`).
 
 ## Task 5a: Discovery controls (main, after 3a)
-- [ ] **Goal:** search, filter, sort and status summary on the list.
+- [x] **Goal:** search, filter, sort and status summary on the list.
 - **Scope:** search bar (debounced, `useDeferredValue`), filter/sort sheet (city, type, onlyAvailable, sort), status chips header (counts from `countByStatus` over the current filters except status; tapping a chip toggles the status filter),
   availability badges on cards, result count, "clear filters" empty state. Query state in a `useEventQuery` hook.
 - **Done when:** the default view is upcoming + live, soonest first. Typing "zurich" or "malaga" finds the accented cities. Chips and list always agree.

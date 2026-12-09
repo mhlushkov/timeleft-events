@@ -128,6 +128,17 @@ export const Layout = {
   rippleColor: 'rgba(27,23,20,0.08)',
 } as const;
 
+/** Raised selected segment in a segmented control (the only shadow in the app; none in the list). */
+export const segmentShadow = StyleSheet.create({
+  raised: {
+    shadowColor: '#1B1714',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.12,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+}).raised;
+
 export const buttonStyles = StyleSheet.create({
   primary: { height: 52, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: Space.xs },
   compact: { height: 44, paddingHorizontal: 24, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },

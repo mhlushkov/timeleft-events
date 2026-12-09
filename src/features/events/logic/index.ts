@@ -11,3 +11,4 @@ export { countByStatus } from './stats';
 export { getStatus, isCurrent } from './status';
 export { buildEventShare, getEventPath } from './share';
 export type { EventShareContent } from './share';
+export { countActiveFilters, formatResultLine, toggleStatusFilter } from './queryState';

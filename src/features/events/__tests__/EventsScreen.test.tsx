@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
-import { act, screen, userEvent } from '@testing-library/react-native';
+import { act, fireEvent, screen, userEvent, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { APP_LOCALE } from '@/constants/Locale';
 
@@ -46,8 +47,28 @@ const payload = [
     capacity: 10,
     status: 'upcoming',
   },
+  {
+    id: 'evt_zrh',
+    // Not a type we style: shows as "Event".
+    type: 'coffee',
+    date: '2027-01-05T18:00:00Z',
+    zone: { id: 20, name: 'Kreis 4', city: { id: 10, name: 'Zürich', country: { id: 4, name: 'Switzerland' } } },
+    booked: 1,
+    capacity: 6,
+    status: 'upcoming',
+  },
   { id: 'evt_bad', type: 'drink', date: null, zone: null, booked: 1, capacity: 2, status: 'upcoming' },
 ];
+
+/**
+ * Card accessibility labels in on-screen order. FlashList recycles cells and positions them
+ * absolutely, so after a re-sort the render tree order is not the list order: sort by `top`.
+ */
+async function cardLabels(): Promise<string[]> {
+  const cards = await screen.findAllByRole('button', { name: /^(Dinner|Run|Drinks|Brunch|Event),/ });
+  const top = (card: (typeof cards)[number]) => Number(StyleSheet.flatten(card.parent?.props.style)?.top ?? 0);
+  return [...cards].sort((a, b) => top(a) - top(b)).map((card) => String(card.props.accessibilityLabel));
+}
 
 const NOW = Date.parse('2026-12-09T19:00:00Z');
 
@@ -82,12 +103,12 @@ describe('EventsScreen', () => {
     fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
     await renderWithClient(<EventsScreen />);
 
-    const cards = await screen.findAllByLabelText(/^(Dinner|Run|Drinks|Brunch),/);
-    expect(cards.map((card) => card.props.accessibilityLabel)).toEqual([
+    expect(await cardLabels()).toEqual([
       'Drinks, Wed 9 Dec at 18:30, Soho, London, Live, Full',
       // 19:00 UTC is 20:00 in Paris, 08:00 UTC is 09:00 in Madrid.
       'Dinner, Wed 30 Dec at 20:00, 11th, Paris, 2 spots left',
       'Run, Thu 31 Dec at 09:00, Malasaña, Madrid, Availability unknown · 20 seats',
+      'Event, Tue 5 Jan at 19:00, Kreis 4, Zürich, 5 spots left',
     ]);
     expect(screen.queryByText('Brunch')).not.toBeOnTheScreen();
   });
@@ -170,5 +191,134 @@ describe('EventsScreen', () => {
     expect(await screen.findByText('Dinner')).toBeOnTheScreen();
     expect(screen.queryByText('Couldn’t update events')).not.toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('search ignores accents: "zurich" finds Zürich, and the result line follows', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    expect(await screen.findByText('4 events')).toBeOnTheScreen();
+
+    await userEvent.type(screen.getByLabelText('Search events'), 'zurich');
+
+    expect(await screen.findByText('1 event')).toBeOnTheScreen();
+    expect(await cardLabels()).toEqual(['Event, Tue 5 Jan at 19:00, Kreis 4, Zürich, 5 spots left']);
+
+    await userEvent.press(screen.getByRole('button', { name: 'Clear search' }));
+    expect(await screen.findByText('4 events')).toBeOnTheScreen();
+  });
+
+  it('status chips filter the list, and their counts follow the search but not the status filter', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    // Default: Upcoming + Live selected. Counts cover every status.
+    expect(screen.getByRole('button', { name: 'All, 5 events' })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: 'Upcoming, 3 events' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'Live, 1 event' })).toBeSelected();
+    expect(screen.getByRole('button', { name: 'Past, 1 event' })).not.toBeSelected();
+
+    await userEvent.press(screen.getByRole('button', { name: 'Live, 1 event' }));
+    expect(await screen.findByText('3 events')).toBeOnTheScreen();
+    expect(screen.queryByText('Soho · London')).not.toBeOnTheScreen();
+
+    await userEvent.press(screen.getByRole('button', { name: 'All, 5 events' }));
+    expect(await screen.findByText('5 events')).toBeOnTheScreen();
+    expect(screen.getByText('Marais · Paris')).toBeOnTheScreen();
+
+    await userEvent.type(screen.getByLabelText('Search events'), 'paris');
+    expect(await screen.findByRole('button', { name: 'All, 2 events' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Upcoming, 1 event' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Live, 0 events' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Past, 1 event' })).toBeOnTheScreen();
+    expect(screen.getByText('2 events')).toBeOnTheScreen();
+  });
+
+  it('filter sheet: a city narrows the list, shows a live count, and the badge counts it', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: 'Madrid' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Show 1 event in Madrid' }));
+
+    expect(await screen.findByText('1 event in Madrid')).toBeOnTheScreen();
+    expect(await cardLabels()).toEqual([
+      'Run, Thu 31 Dec at 09:00, Malasaña, Madrid, Availability unknown · 20 seats',
+    ]);
+    expect(screen.getByRole('button', { name: 'Filters, 1 active' })).toBeOnTheScreen();
+  });
+
+  it('closing the filter sheet without applying discards the draft', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: 'Madrid' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Close filters' }));
+
+    expect(screen.getByText('4 events')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeOnTheScreen();
+  });
+
+  it('sorting by most spots reorders the list (unknown availability last)', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.press(screen.getByRole('button', { name: 'Sort: Soonest. Change sort' }));
+    await userEvent.press(screen.getByRole('radio', { name: 'Sort by Most spots' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Show 4 events' }));
+
+    expect(screen.getByRole('button', { name: 'Sort: Most spots. Change sort' })).toBeOnTheScreen();
+    // Most spots first, unknown availability last.
+    expect((await cardLabels()).map((label) => label.split(', ').at(-1))).toEqual([
+      '5 spots left', // Zürich
+      '2 spots left', // Paris
+      'Full', // London
+      'Availability unknown · 20 seats', // Madrid
+    ]);
+  });
+
+  it('no results: says why, and clear filters restores the list', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    // Run in Madrid has unknown availability, so "only with spots left" excludes it.
+    await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: 'Run' }));
+    // RN's host Switch reports changes through onChange with the new value.
+    await act(async () =>
+      fireEvent(screen.getByRole('switch', { name: 'Only with spots left' }), 'change', { nativeEvent: { value: true } }),
+    );
+    await userEvent.press(screen.getByRole('button', { name: 'Show 0 events' }));
+
+    expect(await screen.findByText('No matches')).toBeOnTheScreen();
+    expect(screen.getByText('Nothing here with 2 filters on. Try fewer filters.')).toBeOnTheScreen();
+    // The controls stay visible so the user can change them.
+    expect(screen.getByRole('button', { name: 'Filters, 2 active' })).toBeOnTheScreen();
+
+    await userEvent.press(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(await screen.findByText('4 events')).toBeOnTheScreen();
+    expect(screen.queryByText('No matches')).not.toBeOnTheScreen();
+    expect(within(screen.getByRole('button', { name: 'Filters' })).getByText('Filters')).toBeOnTheScreen();
+  });
+
+  it('a search with no match offers to clear the search', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.type(screen.getByLabelText('Search events'), 'sushi');
+
+    expect(await screen.findByText('Nothing for “sushi”. Try another word.')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeOnTheScreen();
+
+    await userEvent.press(screen.getAllByRole('button', { name: 'Clear search' }).at(-1)!);
+    expect(await screen.findByText('4 events')).toBeOnTheScreen();
   });
 });
