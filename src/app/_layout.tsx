@@ -1,9 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
+import { Colors } from '@/constants/Colors';
 import { bindQueryFocusToAppState, createQueryClient } from '@/lib/queryClient';
 
 export {
@@ -17,11 +19,29 @@ export default function RootLayout() {
 
   useEffect(bindQueryFocusToAppState, []);
 
+  const navigationTheme = useMemo(() => {
+    const base = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
+    const c = Colors[colorScheme];
+    return {
+      ...base,
+      colors: { ...base.colors, primary: c.accent, background: c.background, card: c.surface, text: c.text, border: c.border },
+    };
+  }, [colorScheme]);
+
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <ThemeProvider value={navigationTheme}>
         <Stack>
-          <Stack.Screen name="index" options={{ title: 'Events' }} />
+          {/* iOS: large title over a see-through header; the list scrolls under it (contentInsetAdjustmentBehavior). */}
+          <Stack.Screen
+            name="index"
+            options={{
+              title: 'Events',
+              headerLargeTitle: Platform.OS === 'ios',
+              headerTransparent: Platform.OS === 'ios',
+              headerShadowVisible: false,
+            }}
+          />
         </Stack>
       </ThemeProvider>
     </QueryClientProvider>

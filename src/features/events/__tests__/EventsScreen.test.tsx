@@ -23,14 +23,41 @@ const payload = [
     capacity: 20,
     status: null,
   },
+  {
+    // Server says upcoming, but the date is before NOW: past, hidden from the default view.
+    id: 'evt_old',
+    type: 'brunch',
+    date: '2025-03-01T10:00:00Z',
+    zone: { id: 2, name: 'Marais', city: { id: 1, name: 'Paris', country: { id: 1, name: 'France' } } },
+    booked: 3,
+    capacity: 6,
+    status: 'upcoming',
+  },
+  {
+    // Started 30 minutes before NOW: live, listed before the upcoming ones.
+    id: 'evt_live',
+    type: 'drink',
+    date: '2026-12-09T18:30:00Z',
+    zone: { id: 3, name: 'Soho', city: { id: 11, name: 'London', country: { id: 3, name: 'UK' } } },
+    booked: 10,
+    capacity: 10,
+    status: 'upcoming',
+  },
   { id: 'evt_bad', type: 'drink', date: null, zone: null, booked: 1, capacity: 2, status: 'upcoming' },
 ];
+
+const NOW = Date.parse('2026-12-09T19:00:00Z');
 
 const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 
 beforeEach(() => {
   fetchMock.mockReset();
   globalThis.fetch = fetchMock as unknown as typeof fetch;
+  jest.spyOn(Date, 'now').mockReturnValue(NOW);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('EventsScreen', () => {
@@ -42,10 +69,23 @@ describe('EventsScreen', () => {
 
     expect(await screen.findByText('Dinner')).toBeOnTheScreen();
     expect(screen.getByText('11th · Paris')).toBeOnTheScreen();
-    expect(screen.getByText('4 of 6 booked')).toBeOnTheScreen();
+    expect(screen.getByText('2 spots left')).toBeOnTheScreen();
     expect(screen.getByText('Run')).toBeOnTheScreen();
-    expect(screen.getByText('Availability unknown')).toBeOnTheScreen();
-    expect(screen.queryByText('Drink')).not.toBeOnTheScreen();
+    expect(screen.getByText('Availability unknown · 20 seats')).toBeOnTheScreen();
+  });
+
+  it('shows upcoming and live events by default, soonest first, in the city time zone', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+
+    const cards = await screen.findAllByLabelText(/^(Dinner|Run|Drinks|Brunch),/);
+    expect(cards.map((card) => card.props.accessibilityLabel)).toEqual([
+      'Drinks, Wed 9 Dec at 18:30, Soho, London, Live, Full',
+      // 19:00 UTC is 20:00 in Paris, 08:00 UTC is 09:00 in Madrid.
+      'Dinner, Wed 30 Dec at 20:00, 11th, Paris, 2 spots left',
+      'Run, Thu 31 Dec at 09:00, Malasaña, Madrid, Availability unknown · 20 seats',
+    ]);
+    expect(screen.queryByText('Brunch')).not.toBeOnTheScreen();
   });
 
   it('shows an error with a retry that shows the loader, then recovers', async () => {

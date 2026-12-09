@@ -1,7 +1,3 @@
-/**
- * Learn more about Light and Dark modes:
- * https://docs.expo.io/guides/color-schemes/
- */
 import {
   Text as DefaultText,
   View as DefaultView,
@@ -11,7 +7,7 @@ import {
 
 import { useColorScheme } from './useColorScheme';
 
-import Colors from '@/constants/Colors';
+import { Colors, TypeColors, type ThemeColors, type TypeColor, type TypeKey } from '@/constants/Colors';
 
 type ThemeProps = {
   lightColor?: string;
@@ -21,22 +17,17 @@ type ThemeProps = {
 export type TextProps = ThemeProps & DefaultTextProps;
 export type ViewProps = ThemeProps & DefaultViewProps;
 
-export function useThemeColor(
-  props: { light?: string; dark?: string },
-  colorName: keyof typeof Colors.light & keyof typeof Colors.dark
-) {
+export function useThemeColor(props: { light?: string; dark?: string }, colorName: keyof ThemeColors) {
   const theme = useColorScheme();
-  const colorFromProps = props[theme];
-
-  if (colorFromProps) {
-    return colorFromProps;
-  } else {
-    return Colors[theme][colorName];
-  }
+  return props[theme] ?? Colors[theme][colorName];
 }
 
-export function useThemeColors() {
+export function useThemeColors(): ThemeColors {
   return Colors[useColorScheme()];
+}
+
+export function useTypeColors(): Record<TypeKey, TypeColor> {
+  return TypeColors[useColorScheme()];
 }
 
 export function Text(props: TextProps) {

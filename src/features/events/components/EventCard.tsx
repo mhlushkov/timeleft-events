@@ -1,104 +1,123 @@
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Text, useThemeColors } from '@/components/Themed';
+import { Icon } from '@/components/Icon';
+import { useThemeColors, useTypeColors } from '@/components/Themed';
+import { Layout, Radius, Space, Type } from '@/constants/Colors';
+import { APP_LOCALE } from '@/constants/Locale';
 
-import type { DiningEvent } from '../types';
+import { getEventDateParts } from '../logic';
+import type { DiningEvent, EventStatus } from '../types';
+import { capacityView } from './capacityView';
+import { StatusBadge } from './StatusBadge';
+import { TYPE_META, toTypeKey } from './typeMeta';
 
 interface EventCardProps {
   event: DiningEvent;
+  /** Computed by the list from `now`, so the card stays a pure function of its props. */
+  status: EventStatus;
 }
 
-export const EventCard = memo(function EventCard({ event }: EventCardProps) {
-  const colors = useThemeColors();
-  const when = formatStartsAt(event.startsAt, event.city.timeZone);
-  const where = `${event.zone.name} · ${event.city.name}`;
-  const capacity = describeCapacity(event);
+const STATUS_WORD: Record<EventStatus, string | null> = {
+  upcoming: null,
+  live: 'Live',
+  past: 'Past',
+  cancelled: 'Cancelled',
+};
+
+/** Fixed-height list row (docs/design.md §3). No shadow, no animation. */
+export const EventCard = memo(function EventCard({ event, status }: EventCardProps) {
+  const c = useThemeColors();
+  const typeKey = toTypeKey(event.type);
+  const typeColor = useTypeColors()[typeKey];
+  const meta = TYPE_META[typeKey];
+  const date = getEventDateParts(event.startsAt, event.city.timeZone, APP_LOCALE);
+  const capacity = capacityView(c, status, event);
+
+  // Past and cancelled are muted with colour, not opacity (opacity breaks AA contrast).
+  const muted = status === 'past' || status === 'cancelled';
+  const stubBg = muted ? c.surfaceAlt : typeColor.tile;
+  const stubFg = muted ? c.textMuted : typeColor.fg;
+  const timeColor = muted ? c.textMuted : c.text;
+
+  const a11yLabel = [
+    meta.label,
+    `${date.weekday} ${date.day} ${date.month} at ${date.time}`,
+    event.zone.name,
+    event.city.name,
+    STATUS_WORD[status],
+    capacity.label,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <View
       accessible
-      accessibilityLabel={`${capitalize(event.type)}, ${when}, ${where}, ${capacity.label}`}
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <View style={styles.header}>
-        <Text style={styles.type}>{capitalize(event.type)}</Text>
-        {event.cancelled && <Text style={[styles.cancelled, { color: colors.danger }]}>Cancelled</Text>}
+      accessibilityLabel={a11yLabel}
+      style={[
+        styles.card,
+        { backgroundColor: c.surface, borderColor: status === 'live' ? c.live : c.border },
+      ]}>
+      <View style={[styles.stub, { backgroundColor: stubBg }]}>
+        <Text style={[Type.stubLabel, { color: stubFg }]}>{date.weekday}</Text>
+        <Text style={[Type.stubDay, { color: stubFg }]}>{date.day}</Text>
+        <Text style={[Type.stubLabel, { color: stubFg }]}>{date.month}</Text>
       </View>
-      <Text style={[styles.meta, { color: colors.mutedText }]}>{when}</Text>
-      <Text style={[styles.meta, { color: colors.mutedText }]}>{where}</Text>
-      {capacity.ratio !== null && (
-        <View style={[styles.track, { backgroundColor: colors.track }]}>
-          <View style={[styles.fill, { backgroundColor: colors.tint, width: `${capacity.ratio * 100}%` }]} />
+
+      <View style={styles.body}>
+        <View style={styles.row1}>
+          <Text
+            style={[Type.cardTime, { color: timeColor }, status === 'cancelled' && styles.strike]}>
+            {date.time}
+          </Text>
+          <View style={styles.typeTag}>
+            <Icon name={meta.symbol} fallback={meta.fallback} size={16} color={stubFg} />
+            <Text style={[Type.tag, { color: stubFg }]}>{meta.label}</Text>
+          </View>
+          <View style={styles.spacer} />
+          <StatusBadge status={status} />
         </View>
-      )}
-      <Text style={[styles.meta, { color: colors.mutedText }]}>{capacity.label}</Text>
+
+        <Text numberOfLines={1} style={[Type.subhead, { color: c.textMuted }]}>
+          {event.zone.name} · {event.city.name}
+        </Text>
+
+        <View style={styles.row3}>
+          {capacity.showBar && (
+            <View style={[styles.track, { backgroundColor: c.track }]}>
+              <View
+                style={[styles.fill, { backgroundColor: capacity.fill, width: `${capacity.ratio * 100}%` }]}
+              />
+            </View>
+          )}
+          <Text
+            numberOfLines={1}
+            style={[Type.caption, Type.tabular, { color: capacity.color, fontWeight: capacity.weight }]}>
+            {capacity.label}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 });
 
-function describeCapacity({ booked, capacity }: DiningEvent): { ratio: number | null; label: string } {
-  if (booked === null) return { ratio: null, label: 'Availability unknown' };
-  const ratio = capacity === 0 ? 1 : booked / capacity;
-  return { ratio, label: `${booked} of ${capacity} booked` };
-}
-
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-// Temporary: replaced by logic/format.ts (Task 3a) in Task 5a.
-const formatters = new Map<string, Intl.DateTimeFormat>();
-function formatStartsAt(startsAt: number, timeZone: string | null): string {
-  const key = timeZone ?? 'device';
-  let formatter = formatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(undefined, {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: timeZone ?? undefined,
-    });
-    formatters.set(key, formatter);
-  }
-  return formatter.format(startsAt);
-}
-
 const styles = StyleSheet.create({
   card: {
-    marginHorizontal: 16,
-    marginVertical: 6,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 4,
-  },
-  header: {
+    height: Layout.cardHeight,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: Space.sm,
+    padding: Space.sm,
+    borderRadius: Radius.card,
+    borderWidth: 1,
   },
-  type: {
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  cancelled: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  meta: {
-    fontSize: 14,
-  },
-  track: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginTop: 6,
-  },
-  fill: {
-    height: '100%',
-    borderRadius: 3,
-  },
+  stub: { width: 60, height: 78, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  body: { flex: 1, minWidth: 0, justifyContent: 'space-between' },
+  row1: { height: 24, flexDirection: 'row', alignItems: 'center', gap: Space.xs },
+  typeTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  spacer: { flex: 1 },
+  row3: { height: 18, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  track: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  strike: { textDecorationLine: 'line-through' },
 });
