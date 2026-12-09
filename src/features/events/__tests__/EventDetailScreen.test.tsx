@@ -107,10 +107,11 @@ const payload = [
   },
 ];
 
-// createURL needs the Expo manifest, which jest does not have. Stub only it, with the Expo Go URL format.
+// createURL needs the Expo manifest, which jest does not have. Stub only it. Jest is not Expo Go, so
+// createAppURL takes the build path (custom scheme); the Expo Go branch is covered in src/lib.
 jest.mock('expo-linking', () => ({
   ...jest.requireActual<typeof import('expo-linking')>('expo-linking'),
-  createURL: jest.fn((path: string) => `exp://127.0.0.1:8081/--/${path}`),
+  createURL: jest.fn((path: string) => `timeleftevents://${path}`),
 }));
 
 const routes = { _layout: RootLayout, index: IndexRoute, 'event/[id]': EventRoute, similar: SimilarRoute };
@@ -244,7 +245,7 @@ describe('EventDetailScreen', () => {
       expect(content).toMatchObject({ title: 'Dinner in Paris' });
       // Same 24-hour app locale and city time as the screen; no "join me" (we don't know they booked).
       expect('message' in content && content.message).toBe(
-        ['Check out this dinner in Paris, Wed 30 Dec 20:00 (Paris time)', 'exp://127.0.0.1:8081/--/event/evt_1'].join('\n'),
+        ['Dinner in Paris, Wed 30 Dec 20:00 (Paris time)', 'timeleftevents://event/evt_1'].join('\n'),
       );
     });
 
@@ -259,8 +260,8 @@ describe('EventDetailScreen', () => {
       const [content] = share.mock.calls[0]!;
       expect('message' in content && content.message).toBe(
         [
-          'This brunch in Madrid on Mon 14 Dec 09:00 (Madrid time) is full, but more Timeleft events are coming up.',
-          'exp://127.0.0.1:8081/--/event/evt_4',
+          'Brunch in Madrid on Mon 14 Dec 09:00 (Madrid time) is full, but more Timeleft events are coming up.',
+          'timeleftevents://event/evt_4',
         ].join('\n'),
       );
     });

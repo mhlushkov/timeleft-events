@@ -1,4 +1,3 @@
-import * as Linking from 'expo-linking';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
@@ -9,6 +8,7 @@ import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { buttonStyles, Radius, Space, Type, type ThemeColors } from '@/constants/Colors';
 import { APP_LOCALE } from '@/constants/Locale';
+import { createAppURL } from '@/lib/deepLink';
 
 import { capacityView, type CapacityView } from '../components/capacityView';
 import { ErrorState } from '../components/ErrorState';
@@ -126,14 +126,17 @@ function EventDetail({ event, source }: { event: DiningEvent; source: 'list' | '
 
   const onShare = useCallback(async () => {
     if (!shareMode) return;
-    // createURL gives `exp://…/--/event/<id>` in Expo Go and `timeleftevents://event/<id>` in a build.
-    const { title, message } = buildEventShare(event, shareMode, Linking.createURL(getEventPath(event.id)), APP_LOCALE);
+    const { title, message } = buildEventShare(event, shareMode, {
+      url: createAppURL(getEventPath(event.id)),
+      typeLabel: meta.label,
+      locale: APP_LOCALE,
+    });
     try {
       await Share.share({ title, message }, { dialogTitle: 'Share event', subject: title });
     } catch {
       // The share sheet failed to open. Nothing to recover; the user can try again.
     }
-  }, [event, shareMode]);
+  }, [event, shareMode, meta.label]);
 
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>

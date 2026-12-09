@@ -30,21 +30,38 @@ describe('getShareMode', () => {
 });
 
 describe('buildEventShare', () => {
-  it('spots left: a neutral "check out" (we do not know if the sharer booked), in city time', () => {
-    const share = buildEventShare(makeEvent({ startsAt: STARTS_AT }), 'invite', URL, 'en-GB');
+  const opts = { url: URL, typeLabel: 'Dinner', locale: 'en-GB' };
+
+  it('spots left: the type label, city and city time, then the link (no "join me": we do not know if they booked)', () => {
+    const share = buildEventShare(makeEvent({ startsAt: STARTS_AT }), 'invite', opts);
 
     expect(share).toEqual({
       title: 'Dinner in Paris',
-      message: ['Check out this dinner in Paris, Thu 10 Dec 19:30 (Paris time)', URL].join('\n'),
+      message: ['Dinner in Paris, Thu 10 Dec 19:30 (Paris time)', URL].join('\n'),
     });
     expect(share.message).not.toMatch(/join me/i);
   });
 
+  it.each([
+    ['drink', 'Drinks', 'Drinks in Paris, Thu 10 Dec 19:30 (Paris time)'],
+    ['run', 'Run', 'Run in Paris, Thu 10 Dec 19:30 (Paris time)'],
+    ['brunch', 'Brunch', 'Brunch in Paris, Thu 10 Dec 19:30 (Paris time)'],
+    ['karaoke', 'Event', 'Event in Paris, Thu 10 Dec 19:30 (Paris time)'],
+  ])('type %j is named by its label %j', (type, typeLabel, line) => {
+    const share = buildEventShare(makeEvent({ type, startsAt: STARTS_AT }), 'invite', { ...opts, typeLabel });
+
+    expect(share.title).toBe(`${typeLabel} in Paris`);
+    expect(share.message.split('\n')[0]).toBe(line);
+  });
+
   it('full: says so and points to more events', () => {
-    const { message } = buildEventShare(makeEvent({ startsAt: STARTS_AT, booked: 6, capacity: 6 }), 'full', URL, 'en-GB');
+    const { message } = buildEventShare(makeEvent({ startsAt: STARTS_AT, booked: 6, capacity: 6 }), 'full', {
+      ...opts,
+      typeLabel: 'Drinks',
+    });
 
     expect(message).toBe(
-      ['This dinner in Paris on Thu 10 Dec 19:30 (Paris time) is full, but more Timeleft events are coming up.', URL].join(
+      ['Drinks in Paris on Thu 10 Dec 19:30 (Paris time) is full, but more Timeleft events are coming up.', URL].join(
         '\n',
       ),
     );
@@ -52,15 +69,15 @@ describe('buildEventShare', () => {
 
   it('uses the link as given (Expo Go dev URL)', () => {
     const devUrl = 'exp://127.0.0.1:8081/--/event/evt_1';
-    const { message } = buildEventShare(makeEvent(), 'invite', devUrl, 'en-GB');
+    const { message } = buildEventShare(makeEvent(), 'invite', { ...opts, url: devUrl });
     expect(message.split('\n').at(-1)).toBe(devUrl);
   });
 
   it('omits the city time label when the time zone is unknown', () => {
     const event = makeEvent({ startsAt: STARTS_AT, city: { id: 99, name: 'Atlantis', country: 'Sea', timeZone: null } });
-    const { message } = buildEventShare(event, 'invite', URL, 'en-GB');
+    const { message } = buildEventShare(event, 'invite', opts);
 
     expect(message).not.toContain('time)');
-    expect(message).toMatch(/^Check out this dinner in Atlantis, \w{3} \d{1,2} \w{3} \d{2}:\d{2}$/m);
+    expect(message).toMatch(/^Dinner in Atlantis, \w{3} \d{1,2} \w{3} \d{2}:\d{2}$/m);
   });
 });

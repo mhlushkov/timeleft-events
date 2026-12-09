@@ -114,6 +114,7 @@ So the chips and the list always agree.
 
 **Expo Go limits.** I stayed in Expo Go so anyone can run it without a build.
 - No custom scheme or universal links: shared links are `exp://` links that only work while Metro runs on the same network.
+- In Expo Go 58, `Constants.executionEnvironment` reports `"bare"`, so `Linking.createURL` returns the build scheme. In Expo Go the `exp://` link is built by hand (`src/lib/deepLink.ts`).
 - The sort menu is a native SwiftUI menu on iOS (`@expo/ui`, which ships in Expo Go). Android and web use a popover with the same look.
 - No background tasks: the "flush on background" is best effort.
 
