@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import 'react-native-reanimated';
@@ -26,6 +27,13 @@ export default function RootLayout() {
   useEffect(bindQueryFocusToAppState, []);
   useEffect(bindOnlineManagerToNetwork, []);
 
+  // The native root view sits behind every screen. Android's stack transition fades screens over it,
+  // so it must follow the theme or it flashes white in dark mode.
+  const background = Colors[colorScheme].background;
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(background);
+  }, [background]);
+
   const navigationTheme = useMemo(() => {
     const base = colorScheme === 'dark' ? DarkTheme : DefaultTheme;
     const c = Colors[colorScheme];
@@ -39,7 +47,7 @@ export default function RootLayout() {
     <AnalyticsProvider client={analytics}>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider value={navigationTheme}>
-          <Stack>
+          <Stack screenOptions={{ contentStyle: { backgroundColor: background } }}>
             {/* iOS: large title over a see-through header; the list scrolls under it (contentInsetAdjustmentBehavior). */}
             <Stack.Screen
               name="index"
