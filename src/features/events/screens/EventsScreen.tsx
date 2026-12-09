@@ -1,4 +1,5 @@
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
+import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +23,11 @@ interface Row {
   status: EventStatus;
 }
 
-const renderItem: ListRenderItem<Row> = ({ item }) => <EventCard event={item.event} status={item.status} />;
+// Module-level so it stays stable and memoised cards do not re-render.
+const openEvent = (id: string) => router.push({ pathname: '/event/[id]', params: { id } });
+const renderItem: ListRenderItem<Row> = ({ item }) => (
+  <EventCard event={item.event} status={item.status} onPress={openEvent} />
+);
 const keyExtractor = (item: Row) => item.event.id;
 const getItemType = (item: Row) => item.status;
 const Separator = () => <View style={styles.separator} />;

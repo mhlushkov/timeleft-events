@@ -84,7 +84,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
   envelope has UUID/timestamp/explicit `relatedEventId`, deduper, JSON round-trip.
 
 ## Task 4: Event detail, share, deep link (main)
-- [ ] **Goal:** tap an event, learn more, share it, and open a shared link.
+- [x] **Goal:** tap an event, learn more, share it, and open a shared link.
 - **Scope:** `src/app/event/[id].tsx` → `EventDetailScreen`. Reads from the `useEvents` cache (fetches the list on cold start: there is no single-event endpoint).
   Shows date/time in city time zone, location, capacity and status. Not-found state. Share via RN `Share` with `timeleftevents://event/<id>` + readable text.
 - **Done when:** tapping a card opens the detail. `npx uri-scheme open timeleftevents://event/evt_1 --ios` opens the detail from a killed app. An unknown id shows not-found with a way back.

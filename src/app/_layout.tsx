@@ -14,6 +14,9 @@ export {
   ErrorBoundary,
 } from 'expo-router';
 
+// A cold deep link to an event still gets the list underneath, so "back" works.
+export const unstable_settings = { anchor: 'index' };
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const [queryClient] = useState(createQueryClient);
@@ -44,6 +47,7 @@ export default function RootLayout() {
               headerShadowVisible: false,
             }}
           />
+          <Stack.Screen name="event/[id]" options={{ title: 'Event' }} />
         </Stack>
       </ThemeProvider>
     </QueryClientProvider>

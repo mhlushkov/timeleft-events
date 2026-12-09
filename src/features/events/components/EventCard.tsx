@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from '@/components/Icon';
 import { useThemeColors, useTypeColors } from '@/components/Themed';
@@ -16,6 +16,8 @@ interface EventCardProps {
   event: DiningEvent;
   /** Computed by the list from `now`, so the card stays a pure function of its props. */
   status: EventStatus;
+  /** Keep it stable (module-level or memoised) so memoised rows do not re-render. */
+  onPress: (id: string) => void;
 }
 
 const STATUS_WORD: Record<EventStatus, string | null> = {
@@ -25,8 +27,8 @@ const STATUS_WORD: Record<EventStatus, string | null> = {
   cancelled: 'Cancelled',
 };
 
-/** Fixed-height list row (docs/design.md §3). No shadow, no animation. */
-export const EventCard = memo(function EventCard({ event, status }: EventCardProps) {
+/** Fixed-height list row (docs/design.md §3). No shadow, no animation. Tap → detail. */
+export const EventCard = memo(function EventCard({ event, status, onPress }: EventCardProps) {
   const c = useThemeColors();
   const typeKey = toTypeKey(event.type);
   const typeColor = useTypeColors()[typeKey];
@@ -52,12 +54,15 @@ export const EventCard = memo(function EventCard({ event, status }: EventCardPro
     .join(', ');
 
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole="button"
       accessibilityLabel={a11yLabel}
-      style={[
+      accessibilityHint="Opens the event details"
+      onPress={() => onPress(event.id)}
+      android_ripple={{ color: c.pressed }}
+      style={({ pressed }) => [
         styles.card,
-        { backgroundColor: c.surface, borderColor: status === 'live' ? c.live : c.border },
+        { backgroundColor: pressed ? c.pressed : c.surface, borderColor: status === 'live' ? c.live : c.border },
       ]}>
       <View style={[styles.stub, { backgroundColor: stubBg }]}>
         <Text style={[Type.stubLabel, { color: stubFg }]}>{date.weekday}</Text>
@@ -98,7 +103,7 @@ export const EventCard = memo(function EventCard({ event, status }: EventCardPro
           </Text>
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 });
 
@@ -110,6 +115,7 @@ const styles = StyleSheet.create({
     padding: Space.sm,
     borderRadius: Radius.card,
     borderWidth: 1,
+    overflow: 'hidden', // keeps the Android ripple inside the rounded corners
   },
   stub: { width: 60, height: 78, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', gap: 1 },
   body: { flex: 1, minWidth: 0, justifyContent: 'space-between' },
