@@ -1,12 +1,13 @@
 import * as Linking from 'expo-linking';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet } from 'react-native';
 
 import { Text, useThemeColors, View } from '@/components/Themed';
 
 import { EventsPayloadError } from '../api/fetchEvents';
 import { useEvent } from '../hooks/useEvent';
+import { useNow } from '../hooks/useNow';
 import { buildEventShare, formatEventDate, getEventPath, getAvailability, getStatus, type Availability } from '../logic';
 import type { DiningEvent, EventStatus } from '../types';
 
@@ -65,8 +66,8 @@ export default function EventDetailScreen() {
 
 function EventDetail({ event }: { event: DiningEvent }) {
   const colors = useThemeColors();
-  // Captured once per visit: the status does not need to tick while the screen is open.
-  const [now] = useState(Date.now);
+  // Same per-minute clock as the list: an open screen moves upcoming → live → past by itself.
+  const now = useNow();
   const status = getStatus(event, now);
   const availability = getAvailability(event);
   const type = capitalize(event.type);

@@ -1,4 +1,4 @@
-import { userEvent } from '@testing-library/react-native';
+import { act, userEvent } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Share } from 'react-native';
@@ -85,6 +85,31 @@ describe('EventDetailScreen', () => {
     expect(screen.getByText('Happening now')).toBeOnTheScreen();
     expect(screen.getByText('Availability unknown')).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a stale cache at once and refreshes it in the background (same 60s rule as the list)', async () => {
+    await renderRouter(routes, { initialUrl: '/' });
+    await screen.findByRole('button', { name: /^Run,/ });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => jest.advanceTimersByTime(61_000));
+    await userEvent.press(screen.getByRole('button', { name: /^Run,/ }));
+
+    // Cached data on screen straight away, no loader, while the refetch runs.
+    expect(await screen.findByRole('header', { name: 'Run' })).toBeOnTheScreen();
+    expect(screen.queryByText('Loading event…')).not.toBeOnTheScreen();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves the status along while the screen is open', async () => {
+    // evt_2 started at 11:00: live until 13:00, NOW is 12:00.
+    await renderRouter(routes, { initialUrl: '/event/evt_2' });
+    expect(await screen.findByText('Happening now')).toBeOnTheScreen();
+
+    await act(async () => jest.advanceTimersByTime(60 * 60_000));
+
+    expect(screen.getByText('Past event')).toBeOnTheScreen();
+    expect(screen.queryByText('Happening now')).not.toBeOnTheScreen();
   });
 
   it('shows not found for an unknown id, with a way back to the list', async () => {
