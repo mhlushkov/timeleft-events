@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 
 import { Text, useThemeColors, View } from '@/components/Themed';
 
+import { EventsPayloadError } from '../api/fetchEvents';
 import { EventCard } from '../components/EventCard';
 import { useEvents } from '../hooks/useEvents';
 import type { DiningEvent } from '../types';
@@ -13,7 +14,7 @@ const keyExtractor = (item: DiningEvent) => item.id;
 
 export default function EventsScreen() {
   const colors = useThemeColors();
-  const { data, isPending, isError, refetch } = useEvents();
+  const { data, error, isPending, isError, refetch } = useEvents();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
   // Only a user pull shows the spinner; background refetches stay silent.
@@ -39,7 +40,11 @@ export default function EventsScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.title}>Couldn’t load events</Text>
-        <Text style={[styles.message, { color: colors.mutedText }]}>Check your connection and try again.</Text>
+        <Text style={[styles.message, { color: colors.mutedText }]}>
+          {error instanceof EventsPayloadError
+            ? 'Something went wrong on our side. Please try again later.'
+            : 'Check your connection and try again.'}
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Retry loading events"

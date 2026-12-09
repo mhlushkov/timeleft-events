@@ -61,6 +61,19 @@ describe('EventsScreen', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('explains a broken payload differently from a network error', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      },
+    } as unknown as Response);
+    await renderWithClient(<EventsScreen />);
+
+    expect(await screen.findByText('Something went wrong on our side. Please try again later.')).toBeOnTheScreen();
+  });
+
   it('shows an empty state when the API returns no events', async () => {
     fetchMock.mockResolvedValueOnce(mockFetchResponse([]));
     await renderWithClient(<EventsScreen />);
