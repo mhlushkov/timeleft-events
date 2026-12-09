@@ -52,7 +52,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
   Screen integration with mocked `fetch`: loading → list, error → retry → list.
 
 ## Task 3a: Discovery logic (worktree, pure)
-- [ ] **Goal:** all list maths as pure, tested functions.
+- [x] **Goal:** all list maths as pure, tested functions.
 - **Scope (only `src/features/events/logic/**`):**
   - `status.ts`: `getStatus(event, now): EventStatus`
   - `normalize.ts`: `normalizeText(s)`: lowercase, NFD + strip diacritics, collapse whitespace
@@ -67,7 +67,7 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Tests:** unit tests per file. Must cover "sao paulo" → São Paulo, "ZURICH" → Zürich, "dinr" → dinner, live boundary (start, +1h59, +2h), cancelled stays cancelled, past-but-"upcoming" from the server becomes past, sort stability.
 
 ## Task 3b: Analytics core (worktree, pure)
-- [ ] **Goal:** a typed, testable analytics pipeline with no UI.
+- [x] **Goal:** a typed, testable analytics pipeline with no UI.
 - **Scope (only `src/analytics/core/**`):**
   - `catalog.ts`: `as const` catalog of names → kind (`impression` | `click` | `view`) and required props. Initial events:
     `TML_event_list_view`, `TML_event_card_impression`, `TML_event_card_click`, `TML_event_detail_view`, `TML_event_share_click`,
