@@ -1,11 +1,11 @@
 import { FlashList, type ListRenderItem } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
-import { useThemeColors } from '@/components/Themed';
+import { useThemeColors, useTypeColors } from '@/components/Themed';
 import { Layout, Radius, Space, Type } from '@/constants/Colors';
 import { APP_LOCALE } from '@/constants/Locale';
 import { useIsOnline } from '@/lib/network';
@@ -16,6 +16,7 @@ import { CityButton } from '../components/CityButton';
 import { CityPicker, type CityOption } from '../components/CityPicker';
 import { FilterSheet } from '../components/FilterSheet';
 import { FilterSortRow } from '../components/FilterSortRow';
+import { ListSkeleton } from '../components/ListSkeleton';
 import { SearchField } from '../components/SearchField';
 import { StateView } from '../components/StateView';
 import { StatusChips } from '../components/StatusChips';
@@ -50,6 +51,7 @@ const Separator = () => <View style={styles.separator} />;
 
 export default function EventsScreen() {
   const c = useThemeColors();
+  const dinner = useTypeColors().dinner;
   const insets = useSafeAreaInsets();
   const now = useNow();
   const isOnline = useIsOnline();
@@ -131,15 +133,7 @@ export default function EventsScreen() {
     }
   }, [refetch]);
 
-  if (isPending) {
-    return (
-      <View style={[styles.fill, { backgroundColor: c.background }]}>
-        <StateView title="Loading events…">
-          <ActivityIndicator accessibilityLabel="Loading events" color={c.textMuted} />
-        </StateView>
-      </View>
-    );
-  }
+  if (isPending) return <ListSkeleton />;
 
   if (isError && !data) {
     // Retry needs no busy state: with no data yet, TanStack resets the query to 'pending' on refetch,
@@ -217,7 +211,7 @@ export default function EventsScreen() {
             />
           ) : (
             <StateView
-              icon={{ name: 'calendar', fallback: '📅', color: c.textMuted, background: c.surfaceAlt }}
+              icon={{ name: 'calendar', fallback: '📅', color: dinner.fg, background: dinner.tile }}
               title="No events yet"
               body="New events will appear here. Pull down to check again."
             />
@@ -341,7 +335,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   listContent: { flexGrow: 1, paddingHorizontal: Space.md },
   header: { marginHorizontal: -Space.md },
-  resultLine: { paddingHorizontal: Space.md, paddingTop: Space.md, paddingBottom: Space.xs, fontWeight: '400' },
+  resultLine: { paddingHorizontal: Space.md, paddingTop: Space.md, paddingBottom: Space.xs },
   separator: { height: Layout.cardGap },
   banner: {
     height: 40,

@@ -141,5 +141,5 @@ export const segmentShadow = StyleSheet.create({
 
 export const buttonStyles = StyleSheet.create({
   primary: { height: 52, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: Space.xs },
-  compact: { height: 44, paddingHorizontal: 24, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },
+  compact: { height: 44, paddingHorizontal: 28, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },
 });

@@ -90,7 +90,7 @@ describe('EventsScreen', () => {
     fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
     await renderWithClient(<EventsScreen />);
 
-    expect(screen.getByText('Loading events…')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Loading events')).toBeOnTheScreen();
 
     expect(await screen.findByText('Dinner')).toBeOnTheScreen();
     expect(screen.getByText('11th · Paris')).toBeOnTheScreen();
@@ -125,7 +125,7 @@ describe('EventsScreen', () => {
     const retry = screen.getByRole('button', { name: 'Retry loading events' });
     await userEvent.press(retry);
 
-    expect(await screen.findByText('Loading events…')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Loading events')).toBeOnTheScreen();
 
     resolveRetry(mockFetchResponse(payload));
 
