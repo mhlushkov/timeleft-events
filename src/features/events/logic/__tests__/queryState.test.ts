@@ -1,5 +1,5 @@
 import { DEFAULT_QUERY, type EventStatus } from '../../types';
-import { countActiveFilters, formatResultLine, toggleStatusFilter } from '../queryState';
+import { countActiveFilters, formatCityLabel, formatResultLine, toggleStatusFilter } from '../queryState';
 
 describe('toggleStatusFilter', () => {
   it.each<[string, EventStatus[], EventStatus, EventStatus[]]>([
@@ -24,8 +24,24 @@ describe('countActiveFilters', () => {
   });
 
   it('counts groups, not values', () => {
-    expect(countActiveFilters({ cityIds: [1, 2, 3], types: ['run'], onlyAvailable: true })).toBe(3);
-    expect(countActiveFilters({ cityIds: [], types: ['run', 'dinner'], onlyAvailable: false })).toBe(1);
+    expect(countActiveFilters({ types: ['run', 'dinner'], onlyAvailable: true })).toBe(2);
+    expect(countActiveFilters({ types: ['run', 'dinner'], onlyAvailable: false })).toBe(1);
+  });
+
+  it('does not count cities (they have their own button)', () => {
+    const query = { ...DEFAULT_QUERY, cityIds: [1, 2] };
+    expect(countActiveFilters(query)).toBe(0);
+  });
+});
+
+describe('formatCityLabel', () => {
+  it.each<[string[], string]>([
+    [[], 'All cities'],
+    [['Zürich'], 'Zürich'],
+    [['Paris', 'Lisbon'], 'Paris, Lisbon'],
+    [['Paris', 'Lisbon', 'Kraków'], 'Paris + 2 more'],
+  ])('%j → %s', (names, expected) => {
+    expect(formatCityLabel(names)).toBe(expected);
   });
 });
 

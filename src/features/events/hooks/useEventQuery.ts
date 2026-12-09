@@ -4,7 +4,7 @@ import { toggleStatusFilter } from '../logic';
 import { DEFAULT_QUERY, type EventQuery, type EventStatus } from '../types';
 
 /** What the filter sheet edits as a draft and applies in one go. */
-export type SheetQuery = Pick<EventQuery, 'cityIds' | 'types' | 'onlyAvailable' | 'sort'>;
+export type SheetQuery = Pick<EventQuery, 'types' | 'onlyAvailable' | 'sort'>;
 
 /**
  * List query state. `query.search` follows the input on every keystroke; `deferredQuery` is what the
@@ -23,12 +23,12 @@ export function useEventQuery() {
     [],
   );
   const applySheet = useCallback((sheet: SheetQuery) => setQuery((q) => ({ ...q, ...sheet })), []);
-  /** Back to the default view, keeping the search text and sort. */
+  const setCities = useCallback((cityIds: number[]) => setQuery((q) => ({ ...q, cityIds })), []);
+  /** Back to the default view, keeping the search text, sort and city choice. */
   const clearFilters = useCallback(
     () =>
       setQuery((q) => ({
         ...q,
-        cityIds: DEFAULT_QUERY.cityIds,
         types: DEFAULT_QUERY.types,
         onlyAvailable: DEFAULT_QUERY.onlyAvailable,
         statuses: DEFAULT_QUERY.statuses,
@@ -36,5 +36,15 @@ export function useEventQuery() {
     [],
   );
 
-  return { query, deferredQuery, setSearch, clearSearch, showAllStatuses, toggleStatus, applySheet, clearFilters };
+  return {
+    query,
+    deferredQuery,
+    setSearch,
+    clearSearch,
+    showAllStatuses,
+    toggleStatus,
+    applySheet,
+    setCities,
+    clearFilters,
+  };
 }

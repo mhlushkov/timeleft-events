@@ -11,16 +11,12 @@ import { formatResultLine } from '../logic';
 import { DEFAULT_QUERY, type SortKey } from '../types';
 import { TYPE_META, toTypeKey } from './typeMeta';
 
-export interface CityOption {
-  id: number;
-  name: string;
-}
-
 interface FilterSheetProps {
   visible: boolean;
   /** The applied values; the sheet edits a draft copy of them. */
   value: SheetQuery;
-  cities: readonly CityOption[];
+  /** Names of the cities chosen with the city button, for the "Show N events in Paris" label. */
+  cityNames: readonly string[];
   types: readonly string[];
   /** How many events the list would show with this draft (search and status chips included). */
   countFor: (draft: SheetQuery) => number;
@@ -36,15 +32,14 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 ];
 
 const RESET: SheetQuery = {
-  cityIds: DEFAULT_QUERY.cityIds,
   types: DEFAULT_QUERY.types,
   onlyAvailable: DEFAULT_QUERY.onlyAvailable,
   sort: DEFAULT_QUERY.sort,
 };
 
 /**
- * Sort + filters (docs/design.md §5), plus a City section: the city picker from the spec is out of
- * scope, so city lives here. iOS page sheet (swipe down = discard), slide-up modal on Android.
+ * Sort + filters (docs/design.md §5). No city section: city has its own button and picker.
+ * iOS page sheet (swipe down = discard), slide-up modal on Android.
  */
 export function FilterSheet({ visible, onClose, ...props }: FilterSheetProps) {
   return (
@@ -59,7 +54,7 @@ export function FilterSheet({ visible, onClose, ...props }: FilterSheetProps) {
   );
 }
 
-function SheetBody({ value, cities, types, countFor, onApply, onClose }: Omit<FilterSheetProps, 'visible'>) {
+function SheetBody({ value, cityNames, types, countFor, onApply, onClose }: Omit<FilterSheetProps, 'visible'>) {
   const c = useThemeColors();
   const typeColors = useTypeColors();
   const insets = useSafeAreaInsets();
@@ -69,8 +64,7 @@ function SheetBody({ value, cities, types, countFor, onApply, onClose }: Omit<Fi
     list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 
   const count = countFor(draft);
-  const draftCityNames = cities.filter((city) => draft.cityIds.includes(city.id)).map((city) => city.name);
-  const showLabel = `Show ${formatResultLine(count, draftCityNames)}`;
+  const showLabel = `Show ${formatResultLine(count, cityNames)}`;
 
   return (
     <View style={[styles.sheet, { backgroundColor: c.surface }]}>
@@ -112,33 +106,6 @@ function SheetBody({ value, cities, types, countFor, onApply, onClose }: Omit<Fi
                   onPress={() => setDraft((d) => ({ ...d, sort: option.key }))}
                   style={[styles.segment, selected && [styles.segmentSelected, { backgroundColor: c.surface }]]}>
                   <Text style={[Type.chip, { color: c.text }, selected && styles.bold]}>{option.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Section>
-
-        <Section label="City">
-          <View style={styles.wrap}>
-            {cities.map((city) => {
-              const selected = draft.cityIds.includes(city.id);
-              return (
-                <Pressable
-                  key={city.id}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={city.name}
-                  hitSlop={2}
-                  accessibilityState={{ checked: selected }}
-                  onPress={() => setDraft((d) => ({ ...d, cityIds: toggle(d.cityIds, city.id) }))}
-                  style={[
-                    styles.optionChip,
-                    selected
-                      ? { backgroundColor: c.selectedFill, borderColor: c.selectedFill }
-                      : { backgroundColor: c.surface, borderColor: c.border },
-                  ]}>
-                  <Text style={[Type.chip, { color: selected ? c.onSelected : c.text }, selected && styles.bold]}>
-                    {city.name}
-                  </Text>
                 </Pressable>
               );
             })}

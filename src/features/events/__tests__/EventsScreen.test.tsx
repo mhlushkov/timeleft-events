@@ -234,19 +234,52 @@ describe('EventsScreen', () => {
     expect(screen.getByText('2 events')).toBeOnTheScreen();
   });
 
-  it('filter sheet: a city narrows the list, shows a live count, and the badge counts it', async () => {
+  it('city picker: lists every city with counts; Done narrows the list and shows the choice', async () => {
     fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
     await renderWithClient(<EventsScreen />);
     await screen.findByText('4 events');
 
-    await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
-    await userEvent.press(screen.getByRole('checkbox', { name: 'Madrid' }));
-    await userEvent.press(screen.getByRole('button', { name: 'Show 1 event in Madrid' }));
+    await userEvent.press(screen.getByRole('button', { name: 'City: All cities. Change city' }));
+    // Counts follow the current view (upcoming + live): Paris has 2 events but only 1 in view.
+    expect(screen.getByRole('radio', { name: 'All cities, 4 events' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Paris, France, 1 event' })).toBeOnTheScreen();
+    expect(screen.getByRole('checkbox', { name: 'Zürich, Switzerland, 1 event' })).toBeOnTheScreen();
+
+    await userEvent.press(screen.getByRole('checkbox', { name: /^Madrid,/ }));
+    await userEvent.press(screen.getByRole('button', { name: 'Done' }));
 
     expect(await screen.findByText('1 event in Madrid')).toBeOnTheScreen();
     expect(await cardLabels()).toEqual([
       'Run, Thu 31 Dec at 09:00, Malasaña, Madrid, Availability unknown · 20 seats',
     ]);
+    expect(screen.getByRole('button', { name: 'City: Madrid. Change city' })).toBeOnTheScreen();
+    // City has its own button, so the Filters badge does not count it.
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeOnTheScreen();
+  });
+
+  it('city picker: Cancel discards the selection', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.press(screen.getByRole('button', { name: 'City: All cities. Change city' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: /^Madrid,/ }));
+    await userEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByText('4 events')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'City: All cities. Change city' })).toBeOnTheScreen();
+  });
+
+  it('a type filter shows on the Filters badge', async () => {
+    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    await renderWithClient(<EventsScreen />);
+    await screen.findByText('4 events');
+
+    await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: 'Dinner' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Show 1 event' }));
+
+    expect(await screen.findByText('1 event')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Filters, 1 active' })).toBeOnTheScreen();
   });
 
@@ -256,7 +289,8 @@ describe('EventsScreen', () => {
     await screen.findByText('4 events');
 
     await userEvent.press(screen.getByRole('button', { name: 'Filters' }));
-    await userEvent.press(screen.getByRole('checkbox', { name: 'Madrid' }));
+    await userEvent.press(screen.getByRole('checkbox', { name: 'Run' }));
+    expect(screen.getByRole('button', { name: 'Show 1 event' })).toBeOnTheScreen();
     await userEvent.press(screen.getByRole('button', { name: 'Close filters' }));
 
     expect(screen.getByText('4 events')).toBeOnTheScreen();

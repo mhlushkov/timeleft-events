@@ -12,7 +12,9 @@ import { useIsOnline } from '@/lib/network';
 
 import { EventsPayloadError } from '../api/fetchEvents';
 import { EventCard } from '../components/EventCard';
-import { FilterSheet, type CityOption } from '../components/FilterSheet';
+import { CityButton } from '../components/CityButton';
+import { CityPicker, type CityOption } from '../components/CityPicker';
+import { FilterSheet } from '../components/FilterSheet';
 import { FilterSortRow } from '../components/FilterSortRow';
 import { SearchField } from '../components/SearchField';
 import { StateView } from '../components/StateView';
@@ -54,8 +56,18 @@ export default function EventsScreen() {
   const { data, dataUpdatedAt, error, isPending, isError, isFetching, refetch } = useEvents();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const { query, deferredQuery, setSearch, clearSearch, showAllStatuses, toggleStatus, applySheet, clearFilters } =
-    useEventQuery();
+  const [cityPickerOpen, setCityPickerOpen] = useState(false);
+  const {
+    query,
+    deferredQuery,
+    setSearch,
+    clearSearch,
+    showAllStatuses,
+    toggleStatus,
+    applySheet,
+    setCities,
+    clearFilters,
+  } = useEventQuery();
 
   // Everything except the status filter: the chips count over this, so chips and list always agree.
   const beforeStatus = useMemo(
@@ -70,14 +82,19 @@ export default function EventsScreen() {
     return sortEvents(byStatus, deferredQuery.sort, now).map((event) => ({ event, status: getStatus(event, now) }));
   }, [beforeStatus, deferredQuery.statuses, deferredQuery.sort, now]);
 
-  const cities = useMemo(() => (data ? cityOptions(data) : []), [data]);
+  // Picker counts: everything applied except the city choice itself (same rule as the status chips).
+  const cities = useMemo(
+    () => (data ? cityOptions(applyQuery(data, { ...deferredQuery, cityIds: [] }, now), data) : []),
+    [data, deferredQuery, now],
+  );
   const types = useMemo(() => (data ? typeOptions(data) : []), [data]);
   const selectedCityNames = useMemo(
     () => cities.filter((city) => query.cityIds.includes(city.id)).map((city) => city.name),
     [cities, query.cityIds],
   );
   const activeFilters = countActiveFilters(query);
-  // What "Clear filters" would undo: sheet filters, plus the status chips when they differ from the default.
+  // What "Clear filters" would undo: type/spots, plus the status chips when they differ from the default.
+  // City is a choice of its own (city button) and stays.
   const filtersToClear = activeFilters + (sameStatuses(query.statuses, DEFAULT_QUERY.statuses) ? 0 : 1);
 
   // Live count for the sheet's "Show N events" button: the draft plus the current search and chips.
@@ -93,6 +110,15 @@ export default function EventsScreen() {
       setSheetOpen(false);
     },
     [applySheet],
+  );
+  const openCityPicker = useCallback(() => setCityPickerOpen(true), []);
+  const closeCityPicker = useCallback(() => setCityPickerOpen(false), []);
+  const onCitiesDone = useCallback(
+    (cityIds: number[]) => {
+      setCities(cityIds);
+      setCityPickerOpen(false);
+    },
+    [setCities],
   );
 
   // Only a user pull shows the spinner; background refetches stay silent.
@@ -162,6 +188,7 @@ export default function EventsScreen() {
         ListHeaderComponent={
           hasEvents ? (
             <View>
+              <CityButton cityNames={selectedCityNames} onPress={openCityPicker} />
               <SearchField value={query.search} onChangeText={setSearch} onClear={clearSearch} />
               <StatusChips
                 selected={query.statuses}
@@ -200,11 +227,18 @@ export default function EventsScreen() {
       <FilterSheet
         visible={sheetOpen}
         value={query}
-        cities={cities}
+        cityNames={selectedCityNames}
         types={types}
         countFor={countFor}
         onApply={onApplySheet}
         onClose={closeSheet}
+      />
+      <CityPicker
+        visible={cityPickerOpen}
+        cities={cities}
+        selectedIds={query.cityIds}
+        onDone={onCitiesDone}
+        onCancel={closeCityPicker}
       />
     </>
   );
@@ -212,10 +246,19 @@ export default function EventsScreen() {
 
 const NO_FILTER: Omit<FilterQuery, 'statuses' | 'sort'> = { search: '', cityIds: [], types: [], onlyAvailable: false };
 
-/** Cities present in the data, alphabetical with accents respected (Kraków, São Paulo, Zürich). */
-function cityOptions(events: readonly DiningEvent[]): CityOption[] {
+/**
+ * Every city in the data (so none disappears while filtering), alphabetical with accents respected
+ * (Kraków, São Paulo, Zürich), each with its count in `matching`.
+ */
+function cityOptions(matching: readonly DiningEvent[], all: readonly DiningEvent[]): CityOption[] {
   const byId = new Map<number, CityOption>();
-  for (const e of events) if (!byId.has(e.city.id)) byId.set(e.city.id, { id: e.city.id, name: e.city.name });
+  for (const e of all) {
+    if (!byId.has(e.city.id)) byId.set(e.city.id, { id: e.city.id, name: e.city.name, country: e.city.country, count: 0 });
+  }
+  for (const e of matching) {
+    const city = byId.get(e.city.id);
+    if (city) city.count += 1;
+  }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

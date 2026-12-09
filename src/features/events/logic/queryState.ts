@@ -9,9 +9,21 @@ export function toggleStatusFilter(statuses: readonly EventStatus[], status: Eve
   return [...statuses, status];
 }
 
-/** Filter groups set in the filter sheet: city, type, only-with-spots. Drives the "Filters" badge. */
-export function countActiveFilters(query: Pick<EventQuery, 'cityIds' | 'types' | 'onlyAvailable'>): number {
-  return (query.cityIds.length > 0 ? 1 : 0) + (query.types.length > 0 ? 1 : 0) + (query.onlyAvailable ? 1 : 0);
+/**
+ * Filter groups behind the "Filters" button: type and only-with-spots. City is not counted: it has
+ * its own button at the top of the list (docs/design.md §2.5).
+ */
+export function countActiveFilters(query: Pick<EventQuery, 'types' | 'onlyAvailable'>): number {
+  return (query.types.length > 0 ? 1 : 0) + (query.onlyAvailable ? 1 : 0);
+}
+
+/** City button label: "All cities", "Paris", "Paris, Lisbon", "Paris + 2 more". */
+export function formatCityLabel(cityNames: readonly string[]): string {
+  const [first, second] = cityNames;
+  if (first === undefined) return 'All cities';
+  if (second === undefined) return first;
+  if (cityNames.length === 2) return `${first}, ${second}`;
+  return `${first} + ${cityNames.length - 1} more`;
 }
 
 /** "1 event", "214 events", "48 events in Paris", "38 events in 2 cities". */
