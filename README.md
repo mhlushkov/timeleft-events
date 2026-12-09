@@ -190,4 +190,23 @@ What I'd add next:
 
 ## AI workflow
 
-TODO
+- Tool: Claude Code (CLI), several sessions in parallel, plus one Claude Design chat for the visual spec. Full raw history in ai-history/.
+- Models: Opus for everything. That's my normal setup at work: Opus for writing code, Fable for the hardest problems, Sonnet mainly for searching through data. For a short case, code quality mattered more than cost.
+- Shared contract: CLAUDE.md (rules) and docs/plan.md (task board) written first, so every session started from the same rules and a fresh context could pick up any task.
+- Sessions:
+  - main: brief analysis, plan, data layer, list, fixes, merges
+  - git worktree (task/logic): pure search/filter/sort and the analytics core, in parallel with the main session
+  - git worktree (task/detail): detail screen, share, deep links
+  - UI session: design pass, filters, city picker, similar events, analytics wiring, README
+  - short focused sessions for single bugs (sort menu, Android dark mode, share link)
+- I split the work so parallel sessions never touched the same files, and did the merges myself with merge commits.
+- Each task: implement, typecheck + lint + tests, I read the diff and tested on iOS and Android, then one commit.
+- Reviews:
+  - /code-review (built in) on the data layer
+  - /pr-context + /pr-council, my own skills: three independent reviewers, a debate round, a judge and a verifier per finding. Run twice: after the logic merge and before the README.
+- What I corrected or stopped:
+  - deep links had to be exp:// for Expo Go
+  - search analytics must never send the raw query
+  - stopped an over-long cache investigation and made the call (max-age=0)
+  - review fixes went in separate commits named after the fix, not "address review"
+  - cut the first-launch city sheet and the payload guard as out of scope
