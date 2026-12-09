@@ -27,6 +27,10 @@ describe('catalog', () => {
     expect(ANALYTICS_CATALOG.TML_event_card_impression.kind).toBe('impression');
     expect(ANALYTICS_CATALOG.TML_event_card_click.kind).toBe('click');
     expect(ANALYTICS_CATALOG.TML_event_list_view.kind).toBe('view');
+    expect(ANALYTICS_CATALOG.TML_full_event_suggestion_impression.kind).toBe('impression');
+    expect(ANALYTICS_CATALOG.TML_full_event_suggestion_click.kind).toBe('click');
+    expect(ANALYTICS_CATALOG.TML_similar_list_view.kind).toBe('view');
+    expect(ANALYTICS_CATALOG.TML_retry_click.kind).toBe('click');
   });
 });
 
