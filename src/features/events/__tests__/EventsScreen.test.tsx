@@ -48,14 +48,21 @@ describe('EventsScreen', () => {
     expect(screen.queryByText('Drink')).not.toBeOnTheScreen();
   });
 
-  it('shows an error with a retry that recovers', async () => {
+  it('shows an error with a retry that shows the loader, then recovers', async () => {
+    let resolveRetry: (response: Response) => void = () => {};
     fetchMock.mockResolvedValueOnce(mockFetchResponse(null, 500));
-    fetchMock.mockResolvedValueOnce(mockFetchResponse(payload));
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (resolveRetry = resolve)));
     await renderWithClient(<EventsScreen />);
 
     expect(await screen.findByText('Couldn’t load events')).toBeOnTheScreen();
+    expect(screen.getByText('Check your connection and try again.')).toBeOnTheScreen();
 
-    await userEvent.press(screen.getByRole('button', { name: 'Retry loading events' }));
+    const retry = screen.getByRole('button', { name: 'Retry loading events' });
+    await userEvent.press(retry);
+
+    expect(await screen.findByText('Loading events…')).toBeOnTheScreen();
+
+    resolveRetry(mockFetchResponse(payload));
 
     expect(await screen.findByText('Dinner')).toBeOnTheScreen();
     expect(fetchMock).toHaveBeenCalledTimes(2);

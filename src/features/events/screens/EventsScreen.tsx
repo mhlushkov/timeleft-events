@@ -37,6 +37,8 @@ export default function EventsScreen() {
   }
 
   if (isError && !data) {
+    // Retry needs no busy state: with no data yet, TanStack resets the query to 'pending' on refetch,
+    // so the loader above shows while it runs.
     return (
       <View style={styles.centered}>
         <Text style={styles.title}>Couldn’t load events</Text>
