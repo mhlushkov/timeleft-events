@@ -19,14 +19,19 @@ interface ErrorStateProps {
 /** A failed load with nothing cached to show (docs/design.md §6): one look, copy and tracked Retry on every screen. */
 export function ErrorState({ title, error, retryLabel, onRetry, screen, relatedEventId = null }: ErrorStateProps) {
   const c = useThemeColors();
+  // Icon and copy come from the same check, so a broken payload never shows a no-wifi glyph.
+  const isPayload = error instanceof EventsPayloadError;
   return (
     <StateView
-      icon={{ name: 'wifi.slash', fallback: '⚠️', color: c.cancelled, background: c.cancelledSoft }}
+      icon={{
+        name: isPayload ? 'exclamationmark.triangle' : 'wifi.slash',
+        fallback: '⚠️',
+        color: c.cancelled,
+        background: c.cancelledSoft,
+      }}
       title={title}
       body={
-        error instanceof EventsPayloadError
-          ? 'Something went wrong on our side. Please try again later.'
-          : 'Check your connection and try again.'
+        isPayload ? 'Something went wrong on our side. Please try again later.' : 'Check your connection and try again.'
       }
       action={{
         label: 'Retry',
