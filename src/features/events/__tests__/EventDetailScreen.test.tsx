@@ -1,10 +1,11 @@
 import { act, userEvent } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Share } from 'react-native';
+import { Share, StyleSheet } from 'react-native';
 
 import * as RootLayout from '@/app/_layout';
 import EventRoute from '@/app/event/[id]';
+import SimilarRoute from '@/app/similar';
 import IndexRoute from '@/app/index';
 import { mockFetchResponse } from '@/test-utils/render';
 
@@ -52,6 +53,45 @@ const payload = [
     status: 'upcoming',
   },
   {
+    // Alternatives to the full brunch evt_4: same type and city, upcoming, not full.
+    id: 'evt_6',
+    type: 'brunch',
+    date: '2026-12-20T10:00:00Z',
+    zone: { id: 11, name: 'Chamberí', city: { id: 4, name: 'Madrid', country: { id: 2, name: 'Spain' } } },
+    booked: 2,
+    capacity: 8,
+    status: 'upcoming',
+  },
+  {
+    id: 'evt_7',
+    type: 'brunch',
+    date: '2026-12-16T10:00:00Z',
+    zone: { id: 12, name: 'La Latina', city: { id: 4, name: 'Madrid', country: { id: 2, name: 'Spain' } } },
+    booked: null,
+    capacity: 10,
+    status: 'upcoming',
+  },
+  {
+    // Full too: not an alternative.
+    id: 'evt_8',
+    type: 'brunch',
+    date: '2026-12-15T10:00:00Z',
+    zone: { id: 12, name: 'La Latina', city: { id: 4, name: 'Madrid', country: { id: 2, name: 'Spain' } } },
+    booked: 6,
+    capacity: 6,
+    status: 'upcoming',
+  },
+  {
+    // Full, with nothing similar in London (the other drink there is cancelled).
+    id: 'evt_9',
+    type: 'drink',
+    date: '2026-12-18T19:00:00Z',
+    zone: { id: 3, name: 'Soho', city: { id: 11, name: 'London', country: { id: 3, name: 'UK' } } },
+    booked: 8,
+    capacity: 8,
+    status: 'upcoming',
+  },
+  {
     // Finished yesterday.
     id: 'evt_5',
     type: 'dinner',
@@ -69,7 +109,7 @@ jest.mock('expo-linking', () => ({
   createURL: jest.fn((path: string) => `exp://127.0.0.1:8081/--/${path}`),
 }));
 
-const routes = { _layout: RootLayout, index: IndexRoute, 'event/[id]': EventRoute };
+const routes = { _layout: RootLayout, index: IndexRoute, 'event/[id]': EventRoute, similar: SimilarRoute };
 
 const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
 
@@ -216,6 +256,56 @@ describe('EventDetailScreen', () => {
       expect(await screen.findByText(banner)).toBeOnTheScreen();
       expect(screen.queryByRole('button', { name: /^Share / })).not.toBeOnTheScreen();
       expect(screen.queryByText('Share event')).not.toBeOnTheScreen();
+    });
+  });
+
+  describe('full event suggests others', () => {
+    const cardOrder = async () => {
+      const cards = await screen.findAllByRole('button', { name: /^Brunch,/ });
+      const top = (card: (typeof cards)[number]) => Number(StyleSheet.flatten(card.parent?.props.style)?.top ?? 0);
+      return [...cards].sort((a, b) => top(a) - top(b)).map((card) => String(card.props.accessibilityLabel));
+    };
+
+    it('shows the count and the next one, and opens the list of alternatives', async () => {
+      await renderRouter(routes, { initialUrl: '/event/evt_4' });
+
+      expect(await screen.findByText('This one is full')).toBeOnTheScreen();
+      // evt_6 and evt_7; evt_8 is full too. 10:00 UTC = 11:00 in Madrid.
+      expect(screen.getByText('2 other brunches in Madrid')).toBeOnTheScreen();
+      expect(screen.getByText('Next: Wed 16 Dec at 11:00')).toBeOnTheScreen();
+
+      await userEvent.press(screen.getByRole('button', { name: /^This one is full\./ }));
+
+      expect(screen).toHavePathname('/similar');
+      expect(screen).toHaveSearchParams({ type: 'brunch', cityId: '4', exclude: 'evt_4' });
+      expect(await screen.findByText('2 brunches · soonest first')).toBeOnTheScreen();
+      expect(await cardOrder()).toEqual([
+        'Brunch, Wed 16 Dec at 11:00, La Latina, Madrid, Availability unknown · 10 seats',
+        'Brunch, Sun 20 Dec at 11:00, Chamberí, Madrid, 6 spots left',
+      ]);
+    });
+
+    it('a card in the list opens that event', async () => {
+      await renderRouter(routes, { initialUrl: '/similar?type=brunch&cityId=4&exclude=evt_4' });
+
+      await userEvent.press(await screen.findByRole('button', { name: /Chamberí, Madrid/ }));
+
+      expect(screen).toHavePathname('/event/evt_6');
+      expect(await screen.findByText('Sunday, 20 December')).toBeOnTheScreen();
+    });
+
+    it('a full event with no alternatives just offers share', async () => {
+      await renderRouter(routes, { initialUrl: '/event/evt_9' });
+
+      expect(await screen.findByRole('button', { name: 'Share Drinks in London' })).toBeOnTheScreen();
+      expect(screen.queryByText('This one is full')).not.toBeOnTheScreen();
+    });
+
+    it('the alternatives list says so when there are none', async () => {
+      await renderRouter(routes, { initialUrl: '/similar?type=drink&cityId=11&exclude=evt_9' });
+
+      expect(await screen.findByText('No other drinks in London yet')).toBeOnTheScreen();
+      expect(screen.getByText('0 drinks · soonest first')).toBeOnTheScreen();
     });
   });
 });

@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,12 +11,15 @@ import { APP_LOCALE } from '@/constants/Locale';
 
 import { EventsPayloadError } from '../api/fetchEvents';
 import { capacityView, type CapacityView } from '../components/capacityView';
+import { FullEventSuggestion } from '../components/FullEventSuggestion';
 import { StateView } from '../components/StateView';
 import { TYPE_META, toTypeKey } from '../components/typeMeta';
 import { useEvent } from '../hooks/useEvent';
+import { useEvents } from '../hooks/useEvents';
 import { useNow } from '../hooks/useNow';
 import {
   buildEventShare,
+  findSimilarEvents,
   formatLongDate,
   formatRelativeDay,
   formatTime,
@@ -27,8 +30,6 @@ import {
 } from '../logic';
 import type { DiningEvent, EventStatus } from '../types';
 
-/** Share button height + bar padding; the scroll content leaves this much room above the safe area. */
-const ACTION_BAR_HEIGHT = 52 + Space.sm * 2;
 /** Up to this capacity the card draws one dot per seat; above it, a bar. */
 const MAX_SEAT_DOTS = 12;
 
@@ -90,6 +91,25 @@ function EventDetail({ event }: { event: DiningEvent }) {
   const now = useNow();
   const status = getStatus(event, now);
   const shareMode = getShareMode(event, now);
+  // Same cache as the list (no extra request). Only a full event suggests others.
+  const { data: events } = useEvents();
+  const similar = useMemo(
+    () =>
+      shareMode === 'full' && events
+        ? findSimilarEvents(events, { type: event.type, cityId: event.city.id, excludeId: event.id }, now)
+        : [],
+    [shareMode, events, event, now],
+  );
+  const showSimilar = useCallback(
+    () =>
+      router.push({
+        pathname: '/similar',
+        params: { type: event.type, cityId: String(event.city.id), exclude: event.id },
+      }),
+    [event],
+  );
+  // The action bar floats over the scroll view; its measured height keeps the last card clear of it.
+  const [actionBarHeight, setActionBarHeight] = useState(0);
   const typeKey = toTypeKey(event.type);
   const meta = TYPE_META[typeKey];
   const typeColor = useTypeColors()[typeKey];
@@ -118,7 +138,7 @@ function EventDetail({ event }: { event: DiningEvent }) {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: (shareMode ? ACTION_BAR_HEIGHT : 0) + insets.bottom + Space.md },
+          { paddingBottom: (shareMode ? actionBarHeight : insets.bottom) + Space.md },
         ]}>
         <StatusBanner status={status} startTime={time} />
 
@@ -159,10 +179,12 @@ function EventDetail({ event }: { event: DiningEvent }) {
       {/* Past and cancelled: nothing a friend could join, so no share. */}
       {shareMode && (
         <View
+          onLayout={(e) => setActionBarHeight(e.nativeEvent.layout.height)}
           style={[
             styles.actionBar,
             { backgroundColor: c.surface, borderTopColor: c.border, paddingBottom: insets.bottom + Space.sm },
           ]}>
+          <FullEventSuggestion event={event} similar={similar} onPress={showSimilar} />
           {/* Future "Book": becomes the full-width accent button; Share moves to a 52×52 square on its left. */}
           <ShareButton
             mode={shareMode}
@@ -198,7 +220,6 @@ function ShareButton({
       onPress={onPress}
       style={({ pressed }) => [
         buttonStyles.primary,
-        styles.fill,
         primary
           ? { backgroundColor: c.accent, opacity: pressed ? 0.85 : 1 }
           : { backgroundColor: pressed ? c.pressed : c.surfaceAlt },
@@ -322,8 +343,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: 'row',
-    gap: Space.xs,
+    gap: Space.sm,
     paddingHorizontal: Space.md,
     paddingTop: Space.sm,
     borderTopWidth: StyleSheet.hairlineWidth,

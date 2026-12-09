@@ -105,6 +105,15 @@ Review gates (run by the user): `/pr-context` after Task 1 · `/code-review medi
 - **Done when:** scrolling logs one impression per card, taps log clicks with the right ids, and a batch is "sent" every 20s (visible in the Metro console).
 - **Tests:** `TrackedPressable` tracks on press. The impression hook fires once per card across repeated viewability callbacks. The provider flushes when the app goes to background.
 
+## Task 5c: Similar events for full events (extra, requested during 5a review)
+- [x] **Goal:** a full event points people to ones they can still join instead of a dead end.
+- **Scope:** `logic/similar.ts`: `findSimilarEvents(events, { type, cityId, excludeId }, now)`: same type and city, upcoming, not full
+  (unknown availability kept), soonest first. Detail of a full event: "This one is full · N other dinners in Madrid · Next: …" card above
+  a secondary Share. New route `src/app/similar.tsx` → `SimilarEventsScreen` (`/similar?type=&cityId=&exclude=`, works as a link):
+  type/city/"Spots left" labels, count line, event cards, empty state with "Browse events".
+- **Done when:** a full event with alternatives shows the card and opens the list; with none, only Share shows.
+- **Tests:** similarity rules (table), suggestion card count and next, list order, card → detail, empty list.
+
 ## Task 6: README (main, after `/pr-council`)
 - [ ] **Goal:** a reviewer can run it and understand our thinking.
 - **Scope:** how to run (Node 22, `nvm use`, Expo Go), decisions and trade-offs (table above), brief ambiguities (see below), testing approach and what is next, AI workflow note and link to the exported conversation.

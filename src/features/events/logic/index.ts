@@ -12,3 +12,5 @@ export { getStatus, isCurrent } from './status';
 export { buildEventShare, getEventPath, getShareMode } from './share';
 export type { EventShareContent, ShareMode } from './share';
 export { countActiveFilters, formatCityLabel, formatResultLine, toggleStatusFilter } from './queryState';
+export { findSimilarEvents } from './similar';
+export type { SimilarCriteria } from './similar';
